@@ -2,13 +2,20 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { snapshotRows } from '../parts-snapshot.js';
-import { drawings } from '../visual-data.js';
+import { drawingGroups } from '../visual-index.js';
 
 const root = new URL('../', import.meta.url);
 const read = (file, encoding) => readFile(new URL(file, root), encoding);
 // Claude opens the bundled inventory offline. Include the geometry for every design
 // in that inventory and leave the larger library of other kit quantities on Pages.
-const offlineDrawings = Object.fromEntries(snapshotRows.filter(row => drawings[row.id]).map(row => [row.id, drawings[row.id]]));
+const offlineIds = new Set(snapshotRows.map(row => row.id));
+const offlineDrawings = {};
+for (const [file, ids] of drawingGroups) {
+  const wanted = ids.split(' ').filter(id => offlineIds.has(id));
+  if (!wanted.length) continue;
+  const group = JSON.parse(await read('assets/drawings/' + file, 'utf8'));
+  for (const id of wanted) offlineDrawings[id] = group[id];
+}
 const [template, css, art, bundle] = await Promise.all([
   read('index.html', 'utf8'), read('styles.css', 'utf8'), read('assets/play-study.webp'),
   build({ entryPoints: [fileURLToPath(new URL('app.js', root))], bundle: true, minify: true,
@@ -17,7 +24,8 @@ const [template, css, art, bundle] = await Promise.all([
       name: 'offline-inventory',
       setup(builder) {
         builder.onLoad({ filter: /[/\\]visual-data\.js$/ }, () => ({
-          contents: 'export const drawings = ' + JSON.stringify(offlineDrawings), loader: 'js'
+          contents: 'const drawings = ' + JSON.stringify(offlineDrawings)
+            + '; export const hasDrawing = id => Object.hasOwn(drawings, id); export const loadDrawing = id => drawings[id];', loader: 'js'
         }));
       }
     }] })

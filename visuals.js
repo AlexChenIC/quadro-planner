@@ -1,4 +1,4 @@
-import { drawings } from './visual-data.js';
+import { hasDrawing, loadDrawing } from './visual-data.js';
 
 // Diagram colours and lighting are independent of the original model renderer.
 const colors = ['#44463f', '#dc4943', '#219567', '#367dd3', '#eab430', '#ebe9dc', '#98a3a6', '#e48b35', '#cd7ca2', '#55a7aa'];
@@ -15,7 +15,7 @@ const componentParents = new Map([['A0295-STOOL', 'A0295'], ['A0295-DESK', 'A029
 
 export function hasModelGeometry(model) {
   const id = drawingId(model);
-  return typeof DecompressionStream !== 'undefined' && Object.hasOwn(drawings, componentParents.get(id) ?? id);
+  return typeof DecompressionStream !== 'undefined' && hasDrawing(componentParents.get(id) ?? id);
 }
 
 function componentGeometry([points, shapes], id) {
@@ -31,7 +31,7 @@ function componentGeometry([points, shapes], id) {
 
 async function decode(id) {
   const parent = componentParents.get(id);
-  const binary = Uint8Array.from(atob(drawings[parent ?? id]), ch => ch.charCodeAt(0));
+  const binary = Uint8Array.from(atob(await loadDrawing(parent ?? id)), ch => ch.charCodeAt(0));
   const json = await new Response(new Blob([binary]).stream().pipeThrough(new DecompressionStream('deflate'))).json();
   const [points, shapes] = parent ? componentGeometry(json, id) : json;
   const limits = [[Infinity,Infinity,Infinity],[-Infinity,-Infinity,-Infinity]];
@@ -166,7 +166,33 @@ function paint(canvas, model, view, interactive) {
 function style(el,values) { Object.assign(el.style,values); return el; }
 
 /** Mount a genuine model-specific diagram. Leave existing fallback markup intact when unavailable. */
-export function renderModelPreview(container, model, {interactive=false}={}) {
+const waiting = new Map();
+const visiblePreviews = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    waiting.get(entry.target)?.();
+    waiting.delete(entry.target);
+    visiblePreviews.unobserve(entry.target);
+  }
+}, { rootMargin: '200px 0px' });
+let cleanupFrame;
+function whenNear(container, start) {
+  if (!visiblePreviews) { start(); return; }
+  waiting.set(container, start);
+  visiblePreviews.observe(container);
+  // Filtering can discard an entire page of cards before any come into view.
+  if (cleanupFrame) return;
+  cleanupFrame = requestAnimationFrame(() => {
+    cleanupFrame = 0;
+    for (const node of waiting.keys()) {
+      if (node.isConnected) continue;
+      visiblePreviews.unobserve(node);
+      waiting.delete(node);
+    }
+  });
+}
+
+export function renderModelPreview(container, model, {interactive=false, onUnavailable}={}) {
   const id=drawingId(model);
   if (!hasModelGeometry(id)) return false;
   const root=style(document.createElement('div'),{width:'100%',height:'100%',position:'relative',display:'flex',flexDirection:'column',alignSelf:'stretch',minHeight:'0'});
@@ -238,10 +264,10 @@ export function renderModelPreview(container, model, {interactive=false}={}) {
     canvas.addEventListener('pointerup',release); canvas.addEventListener('pointercancel',release);
 
   }
-  const fallback=[...container.childNodes];
-  container.replaceChildren(root);
-  getDrawing(id).then(data=>{
+  const start = () => getDrawing(id).then(data=>{
+    if (!container.isConnected) return;
     geometry=data;
+    container.replaceChildren(root);
     if (typeof ResizeObserver !== 'undefined') {
       const observer=new ResizeObserver(()=>{
         if (root.isConnected) draw();
@@ -250,6 +276,7 @@ export function renderModelPreview(container, model, {interactive=false}={}) {
       observer.observe(canvas);
     }
     draw();
-  }).catch(()=>{if(container.contains(root))container.replaceChildren(...fallback);});
+  }).catch(()=>{ if (container.isConnected) onUnavailable?.(); });
+  if (interactive) start(); else whenNear(container, start);
   return true;
 }

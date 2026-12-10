@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#faf9f4">
   <meta name="description" content="合并已有 QUADRO 套装的零件，从官方、社区和早期软件模型中，按空间、月龄和玩法挑选方案。">
   <meta property="og:type" content="website">
@@ -26,18 +26,18 @@
         <span>Quadro Alice</span>
       </a>
       <nav class="navigation" aria-label="主导航">
-        <button type="button" class="nav-tab active" id="browse-nav" aria-current="page">方案库</button>
-        <a class="nav-tab combo-nav" id="combo-nav" href="#combo">组合拼搭</a>
-        <button type="button" class="nav-tab" id="saved-nav">收藏夹<span id="saved-count" hidden></span></button>
-        <button type="button" class="profile-button" id="profile-nav" aria-label="家庭配置"><span data-icon="settings"></span><span><span class="profile-prefix">家庭</span>配置</span></button>
+        <a class="nav-tab active" id="browse-nav" href="#library" aria-current="page"><span data-icon="grid"></span>方案库</a>
+        <a class="nav-tab combo-nav" id="combo-nav" href="#combo"><span data-icon="layers"></span>组合拼搭</a>
+        <a class="nav-tab" id="saved-nav" href="#saved"><span data-icon="bookmark"></span>收藏夹<span id="saved-count" hidden></span></a>
       </nav>
+      <button type="button" class="profile-button" id="profile-nav" aria-label="家庭配置"><span data-icon="settings"></span><span><span class="profile-prefix">家庭</span>配置</span></button>
     </div>
   </header>
   <main class="wrap">
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <div class="eyebrow"><span class="hero-rule"></span>QUADRO MODEL PLANNER</div>
-        <h1 id="hero-title"><span id="hero-scope">组合玩法</span>，<br><span class="hero-result-phrase"><span id="pick-total">…</span>款候选。</span></h1>
+        <p class="hero-title" id="hero-title"><span id="hero-scope">组合玩法</span>，<br><span class="hero-result-phrase"><span id="pick-total">…</span>款候选。</span></p>
         <p id="hero-stock-note"><span id="hero-kits">正在合并库存</span> · 库存候选 <b id="stock-total">…</b> 款</p>
         <div class="hero-actions"><a class="primary hero-cta" href="#library" id="hero-browse">看可搭方案 <span data-icon="down"></span></a><button type="button" class="hero-family" id="hero-family">按家庭条件选 <span data-icon="right"></span></button></div>
       </div>
@@ -51,7 +51,7 @@
     <div id="model-notice" class="notice" role="status" hidden></div>
     <div id="library-notice" class="notice" role="status" hidden></div>
     <section class="workspace" id="library" aria-label="方案筛选与结果">
-      <aside class="filters">
+      <section class="filters" aria-label="家庭条件">
         <details id="filter-panel" open>
           <summary class="filter-heading"><span><span data-icon="settings"></span>家庭条件</span><span class="fold-icon" data-icon="chevron"></span></summary>
           <div class="filter-body">
@@ -61,23 +61,28 @@
             <button type="button" class="secondary" id="personalize">查看家庭适配 <span data-icon="right"></span></button>
           </div>
         </details>
-      </aside>
+      </section>
       <div class="results">
-        <div class="collection-heading"><div><div class="eyebrow collection-kicker"><span></span><i id="collection-en">MODEL LIBRARY</i></div><h2 id="collection-title">搭建方案库</h2></div><label class="sort"><span class="visually-hidden">方案排序</span><span data-icon="sort"></span><select id="sort-input"><option value="match">综合玩法优先</option><option value="area">占地从小到大</option><option value="pieces">用件从少到多</option><option value="id">按模型编号</option></select></label></div>
+        <div class="collection-heading"><div><div class="eyebrow collection-kicker"><span></span><i id="collection-en">MODEL LIBRARY</i></div><h1 id="collection-title">搭建方案库</h1></div><label class="sort"><span class="visually-hidden">方案排序</span><span data-icon="sort"></span><select id="sort-input"><option value="match">综合玩法优先</option><option value="area">占地从小到大</option><option value="pieces">用件从少到多</option><option value="id">按模型编号</option></select></label></div>
+        <div class="combo-switcher" role="group" aria-label="组合拼搭步骤">
+          <button type="button" id="combo-edit-step" aria-controls="combo-board">保留清单 <b id="combo-step-held">0</b></button>
+          <button type="button" id="combo-results-step" aria-controls="finder-tools results-grid">余料方案 <b id="combo-step-count">0</b></button>
+        </div>
         <section id="combo-board" class="combo-board" aria-label="组合拼搭工作区" hidden>
           <p class="combo-intro">先选想保留的桌凳或其他模型，再用剩下的零件加搭。每次加入都会扣除这款模型的整份用件。</p>
           <div class="combo-columns">
             <section class="combo-picker">
-              <h3>先保留什么？</h3>
+              <h2>先保留什么？</h2>
               <div id="combo-kinds" class="combo-kinds" role="group" aria-label="要保留的类型"></div>
               <label id="combo-search-label" class="combo-input-label" hidden>按编号或名称查找<input type="search" id="combo-find" placeholder="如 B0062 或游戏屋"></label>
               <label class="combo-input-label" for="combo-pick">选择模型<select id="combo-pick"></select></label>
               <div class="combo-preview" id="combo-preview"></div>
               <div class="combo-add-row"><label for="combo-quantity">保留数量</label><input id="combo-quantity" type="number" inputmode="numeric" min="1" max="99" step="1" value="1"><button type="button" class="primary" id="combo-add">加入保留清单</button></div>
               <p class="combo-limit" id="combo-limit" aria-live="polite"></p>
+              <button type="button" class="combo-next secondary" id="combo-see-results">查看余料方案 <span data-icon="right"></span></button>
             </section>
             <section class="combo-selection">
-              <div class="combo-subheading"><h3>已保留</h3><span id="combo-held-count"></span></div>
+              <div class="combo-subheading"><h2>已保留</h2><span id="combo-held-count"></span></div>
               <div id="combo-held"></div>
               <div class="combo-meter" id="combo-meter"></div>
               <div id="combo-issues" class="combo-issues" role="status" hidden></div>
@@ -86,8 +91,8 @@
             </section>
           </div>
           <p class="combo-space">按 50 类登记用件逐项扣减。搭前另核对螺丝、附件和每个模型的使用要求，并量出整组摆放后的活动空间。</p>
-          <h3 class="combo-results-heading">余料还能搭什么？</h3>
         </section>
+        <h2 class="combo-results-heading" id="combo-results-heading" hidden>余料还能搭什么？</h2>
         <div class="mode-tabs" id="mode-tabs" role="group" aria-label="浏览范围"></div>
         <div id="finder-tools">
           <section class="discovery-panel" aria-label="玩法筛选">
@@ -95,14 +100,19 @@
             <div class="discovery-controls">
               <label>搭建复杂度<select id="complexity-input"></select></label>
               <label>滑梯<select id="slide-input"></select></label>
-              <label>玩法数量<select id="min-activities-input"></select></label>
-              <label>月龄筛选<select id="age-scope-input"></select></label>
             </div>
-            <label class="movement-check"><input id="movement-input" type="checkbox">至少有攀爬、滑行或扶走中的一项</label>
+            <button type="button" class="play-toggle" id="play-toggle" aria-controls="play-options" aria-expanded="false">月龄与玩法数量 <small id="play-options-state"></small><span data-icon="chevron"></span></button>
+            <div class="play-options" id="play-options">
+              <div class="discovery-controls">
+                <label>玩法数量<select id="min-activities-input"></select></label>
+                <label>月龄筛选<select id="age-scope-input"></select></label>
+              </div>
+              <label class="movement-check"><input id="movement-input" type="checkbox">至少有攀爬、滑行或扶走中的一项</label>
+              <div class="discovery-age" id="discovery-age" hidden><label for="quick-age-input">孩子的月龄</label><div class="measure"><input id="quick-age-input" type="number" min="0" max="1200" step="1" inputmode="numeric" placeholder="月龄"><span>个月</span></div><span id="age-filter-hint"></span></div>
+            </div>
             <p class="discovery-caption">进阶从 75 件起，复杂从 150 件起。<span id="slide-filter-hint" hidden>筛选滑梯时，资料待核实的款式暂不列入。</span></p>
-            <div class="discovery-age" id="discovery-age" hidden><label for="quick-age-input">孩子的月龄</label><div class="measure"><input id="quick-age-input" type="number" min="0" max="1200" step="1" inputmode="numeric" placeholder="月龄"><span>个月</span></div><span id="age-filter-hint"></span></div>
           </section>
-          <div class="query-row"><label class="search-box"><span data-icon="search"></span><input id="model-query" type="search" placeholder="搜索名称、编号或玩法" autocomplete="off"></label><button type="button" class="refine-button" id="refine-button" aria-expanded="false" aria-controls="library-filters"><span data-icon="filter"></span>更多筛选<span id="refine-count" hidden></span></button></div>
+          <div class="query-row"><label class="search-box"><span data-icon="search"></span><input id="model-query" type="search" aria-label="搜索名称、编号或玩法" placeholder="搜索名称、编号或玩法" autocomplete="off"></label><button type="button" class="refine-button" id="refine-button" aria-expanded="false" aria-controls="library-filters"><span data-icon="filter"></span>更多筛选<span id="refine-count" hidden></span></button></div>
           <div class="library-filters" id="library-filters" hidden>
             <div class="mix-choices" id="mix-choices" role="group" aria-label="混搭范围"></div>
             <label>模型来源<select id="type-input"><option value="">全部来源</option><option value="official">官方方案</option><option value="community">社区方案</option><option value="legacy">早期软件模型</option></select></label>
@@ -112,7 +122,7 @@
             <button type="button" class="text-button" id="reset-filters">清除更多筛选</button>
           </div>
         </div>
-        <div class="result-bar"><span class="result-count" id="result-count" aria-live="polite"></span><div id="result-summary" class="result-summary"></div></div>
+        <div class="result-bar"><h2 class="result-count" id="result-count" tabindex="-1" aria-live="polite"></h2><div id="result-summary" class="result-summary"></div></div>
         <div class="compare-bar" id="compare-bar" hidden></div>
         <div id="results-grid" class="card-grid"></div>
         <noscript><p>请启用 JavaScript 以使用筛选与收藏，也可直接打开 <a href="https://quadroworld.com/en/designs" rel="noreferrer" target="_blank">QUADRO 官方模型库</a>。</p></noscript>

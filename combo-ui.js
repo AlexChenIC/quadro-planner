@@ -20,7 +20,7 @@ function maximumExtra(model, plan) {
   model.bom.forEach((required, i) => { if (required) max = Math.min(max, Math.floor(plan.remaining[i] / required)); });
   return Math.max(0, max);
 }
-export function createComboPanel({ getData, explainUnlisted, setQuantity, inspect, share, visual, element, button, ageWithSource, externalLink }) {
+export function createComboPanel({ getData, explainUnlisted, setQuantity, inspect, share, requestFullLibrary, visual, element, button, ageWithSource, externalLink }) {
   let kind = 'table', selection = '', modelList = [], previewStamp = '';
   let lastModels, lastPlan;
   const picker = $('#combo-pick'), quantity = $('#combo-quantity'), search = $('#combo-find');
@@ -77,6 +77,7 @@ export function createComboPanel({ getData, explainUnlisted, setQuantity, inspec
     $('#combo-search-label').hidden = next !== 'other';
     document.querySelectorAll('[data-combo-kind]').forEach(node => node.setAttribute('aria-pressed',String(node.dataset.comboKind === next)));
     refreshPicker();
+    if (next === 'other') requestFullLibrary();
   }
   $('#combo-kinds').replaceChildren(...Object.entries(names).map(([key,label]) => {
     const node = button(label, 'combo-kind', () => changeKind(key)); node.dataset.comboKind = key; node.setAttribute('aria-pressed',String(key===kind)); return node;
