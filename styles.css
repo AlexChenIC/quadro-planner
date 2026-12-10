@@ -34,7 +34,7 @@ button:disabled { opacity: .48; }
 [data-icon] svg { width: 100%; height: 100%; display: block; }
 .masthead { border-bottom: 1px solid var(--line); }
 .mast-inner { height: 73px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.brand { display: inline-flex; align-items: center; gap: 11px; font-size: 23px; font-weight: 850; letter-spacing: -.08em; color: #233e30; text-decoration: none; }
+.brand { display: inline-flex; align-items: center; gap: 11px; font-size: 23px; font-weight: 850; letter-spacing: -.04em; color: #233e30; text-decoration: none; white-space: nowrap; flex-shrink: 0; }
 .brand-mark { width: 35px; height: 35px; display: inline-block; border-radius: 9px; background: #24523b; position: relative; transform: rotate(-4deg); box-shadow: inset 0 -2px 0 #153c28; }
 .brand-mark i { position: absolute; inset: 8px; border: 3px solid #facf56; border-right-color: #e8ba3e; border-bottom-color: #e8ba3e; border-radius: 3px; }
 .brand-mark i::before, .brand-mark i::after, .brand-mark b::before, .brand-mark b::after { content: ''; position: absolute; border-radius: 100%; width: 7px; height: 7px; }
@@ -217,3 +217,6 @@ footer .reference-credit{margin-left:auto;}footer .reference-credit+a{margin-lef
 .movement-check{margin-top:8px;display:inline-flex;align-items:center;gap:6px;color:#425c43;font-size:12px;line-height:1.5;font-weight:600;cursor:pointer;}.movement-check input{width:15px;height:15px;margin:0;accent-color:#365c3b;}
 @media (max-width:480px){.hero{min-height:125px;margin:10px 0;grid-template-columns:1.65fr .8fr;}.hero-copy{padding-block:10px;}.hero h1{font-size:23px;margin:0 0 6px;line-height:1.08;}.hero h1 br{display:none;}.hero-art img{width:145%;height:108%;}.hero-actions{margin-top:4px;}.movement-check{font-size:11px;margin-top:6px;}.discovery-caption{margin-top:3px;}}
 .hero-result-phrase{display:inline-block;white-space:nowrap;}
+
+@media (max-width:370px){.brand{font-size:16px;gap:5px;}.brand-mark{width:25px;height:25px;}.navigation{gap:5px;}.nav-tab,.profile-button{font-size:11px;white-space:nowrap;}.profile-button{padding-inline:6px;}}
+@media (max-width:310px){.profile-prefix{display:none;}}

@@ -1,6 +1,6 @@
-# 搭搭手册 · QUADRO 零件选型库
+# Quadro Alice · 家庭搭建方案库
 
-[打开中文选型页](https://alexchenic.github.io/quadro-planner/) · [在 Claude 打开](https://claude.ai/artifact/Vv4iCJwTuCgjLmJoTLbN8T)
+[打开 Quadro Alice](https://quadro-alice.vercel.app/) · [在 Claude 打开](https://claude.ai/artifact/Vv4iCJwTuCgjLmJoTLbN8T)
 
 选择 Adventure、Beginner、Evolution 的盒数。页面把各套装的零件放进同一份库存，按每个设计的用料逐项计算。冒险坡道、球池连台、游戏屋等跨套装设计都能进入候选。
 
@@ -8,9 +8,9 @@
 
 默认的「组合玩法」保留至少 75 件、至少有两种已登记动作，且包含攀爬、滑行或扶走的方案。比如 B0062 可以上下坡和玩角色游戏，A0014 小屋爬行站共 44 件，会在这个预设中收起。只含角色游戏和钻洞的较大小屋也会收起。填写月龄后，预设只保留已达到资料起始月龄的方案。每张卡注明月龄依据。
 
-- [组合玩法](https://alexchenic.github.io/quadro-planner/#pick=combined)保留各类活动路线。[滑梯组合](https://alexchenic.github.io/quadro-planner/#pick=slide)再要求该设计有证据支持滑行用途。结构只有斜面、用途未核实的款式，在「滑梯不限」下可以找到。
+- [组合玩法](https://quadro-alice.vercel.app/#pick=combined)保留各类活动路线。[滑梯组合](https://quadro-alice.vercel.app/#pick=slide)再要求该设计有证据支持滑行用途。结构只有斜面、用途未核实的款式，在「滑梯不限」下可以找到。
 - 也可以分别选择用件规模（进阶从 75 件起，复杂从 150 件起）、有无滑梯、动作数量和月龄范围。每种动作只计一次，方案详情列出滑梯判断依据。
-- [全部玩法](https://alexchenic.github.io/quadro-planner/#pick=all)可重新浏览简单模型。切换玩法保留套装、月龄、房间尺寸与收藏。自定义条件随家庭链接或 JSON 导出。
+- [全部玩法](https://quadro-alice.vercel.app/#pick=all)可重新浏览简单模型。切换玩法保留套装、月龄、房间尺寸与收藏。自定义条件随家庭链接或 JSON 导出。
 
 ## 三套各一盒时
 
@@ -36,4 +36,4 @@
 
 ## 本地运行与发布
 
-在仓库目录执行 `python3 -m http.server 8000`，打开 `http://localhost:8000`。`npm test` 检查库存、跨套装组合、月龄、净空边界及家庭配置。GitHub Pages 从 `main` 发布静态文件。运行 `npm ci` 与 `npm run build:artifact` 可以生成可离线打开的 `dist/quadro-planner.html`，供 Claude Code 发布。[Claude Code Artifacts 文档](https://code.claude.com/docs/en/artifacts)
+在仓库目录执行 `python3 -m http.server 8000`，打开 `http://localhost:8000`。`npm test` 检查库存、跨套装组合、月龄、净空边界及家庭配置。Vercel 与 [原 GitHub Pages 入口](https://alexchenic.github.io/quadro-planner/) 均从 `main` 发布静态页面。运行 `npm ci` 与 `npm run build:artifact` 可以生成可离线打开的 `dist/quadro-planner.html`，供 Claude Code 发布。[Claude Code Artifacts 文档](https://code.claude.com/docs/en/artifacts)

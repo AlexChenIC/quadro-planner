@@ -5,7 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#faf9f4">
   <meta name="description" content="合并已有 QUADRO 套装的零件，从官方、社区和早期软件模型中，按空间、月龄和玩法挑选方案。">
-  <title>搭搭手册 · QUADRO 家庭方案库</title>
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:site_name" content="Quadro Alice">
+  <meta property="og:url" content="https://quadro-alice.vercel.app/">
+  <meta property="og:title" content="Quadro Alice · 家庭搭建方案库">
+  <meta property="og:description" content="合并已有的 QUADRO 零件，按空间、月龄和玩法挑选搭建方案。">
+  <meta name="twitter:card" content="summary">
+  <title>Quadro Alice · 家庭搭建方案库</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231a4536'/%3E%3Cpath d='M8 23V9h15v14z' stroke='%23f8d45a' fill='none' stroke-width='4'/%3E%3Ccircle cx='8' cy='9' r='3' fill='%23f17349'/%3E%3Ccircle cx='23' cy='23' r='3' fill='%2359a0bb'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.js"></script>
@@ -14,14 +21,14 @@
   <a class="skip" href="#library">跳到方案库</a>
   <header class="masthead">
     <div class="wrap mast-inner">
-      <a class="brand" href="#" aria-label="搭搭手册首页">
+      <a class="brand" href="#" aria-label="Quadro Alice 首页">
         <span class="brand-mark" aria-hidden="true"><i></i><b></b></span>
-        <span>搭搭手册</span>
+        <span>Quadro Alice</span>
       </a>
       <nav class="navigation" aria-label="主导航">
         <button type="button" class="nav-tab active" id="browse-nav" aria-current="page">方案库</button>
         <button type="button" class="nav-tab" id="saved-nav">收藏夹<span id="saved-count" hidden></span></button>
-        <button type="button" class="profile-button" id="profile-nav"><span data-icon="settings"></span><span>家庭配置</span></button>
+        <button type="button" class="profile-button" id="profile-nav" aria-label="家庭配置"><span data-icon="settings"></span><span><span class="profile-prefix">家庭</span>配置</span></button>
       </nav>
     </div>
   </header>
@@ -86,7 +93,7 @@
         <noscript><p>请启用 JavaScript 以使用筛选与收藏，也可直接打开 <a href="https://quadroworld.com/en/designs" rel="noreferrer" target="_blank">QUADRO 官方模型库</a>。</p></noscript>
       </div>
     </section>
-    <footer><span class="footer-brand"><span class="dot-set" aria-hidden="true"><b></b><b></b><b></b><b></b></span>搭搭手册</span><span>独立家庭选型工具</span><a class="reference-credit" href="https://mynthquadro.github.io/" rel="noreferrer" target="_blank">零件资料参考 · 攀爬架宝库</a><a href="https://quadroworld.com/files/manuals/Sicherheitsanweisung.pdf#page=17" rel="noreferrer" target="_blank">官方安全手册 <span data-icon="external"></span></a></footer>
+    <footer><span class="footer-brand"><span class="dot-set" aria-hidden="true"><b></b><b></b><b></b><b></b></span>Quadro Alice</span><span>独立家庭选型工具</span><a class="reference-credit" href="https://mynthquadro.github.io/" rel="noreferrer" target="_blank">零件资料参考 · 攀爬架宝库</a><a href="https://quadroworld.com/files/manuals/Sicherheitsanweisung.pdf#page=17" rel="noreferrer" target="_blank">官方安全手册 <span data-icon="external"></span></a></footer>
   </main>
   <dialog id="detail-dialog" aria-labelledby="detail-title"><div class="dialog-shell"><button type="button" class="icon-button dialog-close" aria-label="关闭" data-close><span data-icon="x"></span></button><div id="detail-content"></div></div></dialog>
   <dialog id="compare-dialog" aria-labelledby="compare-title"><div class="dialog-shell"><button type="button" class="icon-button dialog-close" aria-label="关闭" data-close><span data-icon="x"></span></button><div class="eyebrow collection-kicker"><span></span>MODEL COMPARISON</div><h2 id="compare-title">并排比较方案</h2><div id="compare-content"></div></div></dialog>
@@ -94,6 +101,7 @@
     <div class="eyebrow collection-kicker"><span></span>FAMILY PROFILE</div><h2 id="profile-title">家庭配置</h2>
     <p class="dialog-intro">套装、月龄、房间尺寸、玩法偏好和收藏保存在当前浏览器。将快照发给家人，即可在另一台设备上打开同一份选择。</p>
     <div class="profile-summary" id="profile-summary"></div>
+    <section class="profile-group"><h3>分享网站</h3><p>朋友打开公开主页后，可以填写自己的套装和条件。</p><div class="actions"><button type="button" class="secondary" id="copy-site-link"><span data-icon="link"></span>复制公开主页链接</button></div></section>
     <section class="profile-group"><h3>分享这份配置</h3><p>配置链接包含当前条件和收藏，持有链接的人都可以读取。后续修改可再次分享。</p><div class="actions"><button type="button" class="primary" id="copy-link"><span data-icon="link"></span>复制配置链接</button><button type="button" class="secondary" id="export-file"><span data-icon="download"></span>导出文件</button></div></section>
     <section class="profile-group"><h3>导入家庭配置</h3><p>导入后会以文件中的条件和收藏替换本机配置。</p><div class="actions"><button type="button" class="secondary" id="import-button"><span data-icon="upload"></span>选择 JSON 文件</button><button type="button" class="text-button" id="show-json">使用文本</button></div><input type="file" id="import-file" accept=".json,application/json" hidden></section>
     <div class="text-transfer" id="text-transfer" hidden><label for="transfer-text" id="transfer-label">配置 JSON</label><textarea rows="4" id="transfer-text" spellcheck="false"></textarea><div class="actions"><button type="button" class="secondary" id="import-text">导入以上文本</button><button type="button" class="text-button" id="select-text">全选文本</button></div></div>

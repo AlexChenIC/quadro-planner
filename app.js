@@ -6,7 +6,7 @@ import { KITS, GOALS, defaultProfile, normalizeProfile, evaluateModels, exportPr
 
 const $ = (selector) => document.querySelector(selector);
 const localKey = 'quadro-planner.profile.v1';
-const publicPage = 'https://alexchenic.github.io/quadro-planner/';
+const publicPage = 'https://quadro-alice.vercel.app/';
 const safetyManual = 'https://quadroworld.com/files/manuals/Sicherheitsanweisung.pdf#page=17';
 const statusNames = { match: '条件匹配', review: '待核对', excluded: '条件不符' };
 const sourceNames = { official: '官方方案', community: '社区方案', legacy: '软件模型' };
@@ -815,11 +815,11 @@ function feedback(text, problem = false) {
   const node = $('#profile-feedback');
   node.textContent = text; node.classList.toggle('error', problem);
 }
-function showTransfer(value, asLink = false) {
+function showTransfer(value, linkLabel = '') {
   $('#text-transfer').hidden = false;
-  $('#transfer-label').textContent = asLink ? '配置链接' : '配置 JSON';
+  $('#transfer-label').textContent = linkLabel || '配置 JSON';
   $('#transfer-text').value = value;
-  $('#import-text').hidden = asLink;
+  $('#import-text').hidden = Boolean(linkLabel);
   $('#transfer-text').focus(); $('#transfer-text').select();
 }
 $('#profile-nav').addEventListener('click', () => {
@@ -827,11 +827,12 @@ $('#profile-nav').addEventListener('click', () => {
 });
 $('#show-json').addEventListener('click', () => { showTransfer(exportProfile(profile)); feedback('可复制当前 JSON，或粘贴另一份配置后导入。'); });
 $('#select-text').addEventListener('click', () => { $('#transfer-text').focus(); $('#transfer-text').select(); });
-$('#copy-link').addEventListener('click', async () => {
-  const address = profileLink(profile, publicPage);
-  try { await navigator.clipboard.writeText(address); feedback('已复制配置链接，可以发给家人了。'); }
-  catch { showTransfer(address, true); feedback('请复制已选中的链接。'); }
-});
+async function copyShareLink(address, label) {
+  try { await navigator.clipboard.writeText(address); feedback('已复制' + label + '。'); }
+  catch { showTransfer(address, label); feedback('请复制已选中的链接。'); }
+}
+$('#copy-site-link').addEventListener('click', () => copyShareLink(publicPage, '公开主页链接'));
+$('#copy-link').addEventListener('click', () => copyShareLink(profileLink(profile, publicPage), '家庭配置链接'));
 $('#export-file').addEventListener('click', () => {
   const json = exportProfile(profile);
   try {
