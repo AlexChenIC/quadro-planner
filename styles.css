@@ -270,3 +270,12 @@ footer .reference-credit{margin-left:auto;}footer .reference-credit+a{margin-lef
   .navigation { display: contents; }.brand { order: 0; flex: 1 1 calc(100% - 104px); }.profile-button { order: 1; align-self: center; }
   .nav-tab { order: 2; flex: 1; min-height: 32px; text-align: center; }.workspace:has(#combo-board:not([hidden])) { margin-top: 11px; }
 }
+
+@media (max-width:610px) {
+  .combo-adjust button:not(.held-remove), .combo-adjust .held-remove { min-width: 44px; min-height: 44px; }
+  .combo-adjust { flex-wrap: nowrap; gap: 3px; }
+}
+@media (max-width:440px) {
+  .combo-held-row { flex-direction: column; align-items: stretch; gap: 3px; }
+  .combo-adjust { align-self: flex-end; }
+}

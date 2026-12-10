@@ -91,13 +91,22 @@ export function createComboPanel({ getData, explainUnlisted, setQuantity, inspec
   $('#combo-share').addEventListener('click',share);
   function paintHeld(plan) {
     const held = $('#combo-held');
+    const focused = document.activeElement;
+    const previousRow = focused?.closest('#combo-held .combo-held-row');
+    const rowIndex = previousRow ? Array.from(held.children).indexOf(previousRow) : -1;
     $('#combo-held-count').textContent = plan.held.length ? plan.held.length + ' 款 · 共 ' + total(plan.held.map(item => item.quantity)) + ' 份' : '0 份';
-    if (!plan.held.length) {held.replaceChildren(element('p','combo-empty','保留清单是空的。可以先选一张桌子，再加入想保留的椅凳。'));return;}
+    if (!plan.held.length) {
+      held.replaceChildren(element('p','combo-empty','保留清单是空的。可以先选一张桌子，再加入想保留的椅凳。'));
+      if (previousRow) (picker.disabled ? $('#combo-find') : picker).focus();
+      return;
+    }
     held.replaceChildren(...plan.held.map(({key,quantity,model})=>{
       const row = element('div','combo-held-row'), info = element('div','combo-held-info');
+      row.dataset.heldKey = key;
       if (model) {
         const name = element('b','',model.name);
         info.append(name,element('small','',model.id+' · '+sourceLabel(model)+' · '+ageWithSource(model)+' · '+(model.structuralCount*quantity)+' 件'));
+        if (model.componentOf && model.ageNote) info.append(element('small','',model.ageNote));
         info.append(modelAction(model,'模型与图纸','held-detail'));
         if (constraints(model)) info.append(element('small','combo-extra',constraints(model)));
       } else info.append(element('b','',key),element('small','','型号资料尚未载入'));
@@ -107,8 +116,16 @@ export function createComboPanel({ getData, explainUnlisted, setQuantity, inspec
       less.setAttribute('aria-label','减少一份 '+key);more.setAttribute('aria-label','增加一份 '+key);
       more.disabled = !model || maximumExtra(model,plan) === 0;
       const remove = button('移除','text-button held-remove',()=>setQuantity(key,0));remove.setAttribute('aria-label','移除全部 '+key);
+      less.dataset.adjust = 'less'; more.dataset.adjust = 'more'; remove.dataset.adjust = 'remove';
       step.append(less,element('span','',String(quantity)),more,remove);row.append(info,step);return row;
     }));
+    if (previousRow) {
+      const currentRow = Array.from(held.children).find(row => row.dataset.heldKey === previousRow.dataset.heldKey);
+      const nearestRow = currentRow || held.children[Math.min(rowIndex, held.children.length - 1)];
+      const sameControl = currentRow && focused.dataset.adjust && currentRow.querySelector('[data-adjust="' + focused.dataset.adjust + '"]:enabled');
+      const target = sameControl || nearestRow.querySelector('.held-detail, [data-adjust]:enabled');
+      target?.focus({ preventScroll: true });
+    }
   }
   function paintInventory(plan) {
     const meter = $('#combo-meter');
