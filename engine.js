@@ -1,3 +1,5 @@
+import { assessParts, fitsReference, inventoryFromKits } from './parts.js';
+
 // The room is the entire clear rectangle, measured between obstacles.
 export const MIN_CLEARANCE_CM = 200;
 export const KITS = Object.freeze({ adventure: 'Adventure', beginner: 'Beginner', evolution: 'Evolution' });
@@ -95,26 +97,47 @@ export function readProfileLink(hash = location.hash) {
   return importProfile(JSON.stringify({ format: 'quadro-planner', version: 1, profile }));
 }
 
-function checkModel(model, profile) {
+function stockContext(kits) {
+  const series = Object.keys(KITS).filter(key => kits[key] > 0);
+  const subsets = [];
+  for (let mask = 1; mask < 2 ** series.length; mask++) {
+    const keys = series.filter((_, i) => mask & (1 << i));
+    const selected = Object.fromEntries(keys.map(key => [key, kits[key]]));
+    subsets.push({ keys, inventory: inventoryFromKits(selected) });
+  }
+  subsets.sort((a, b) => a.keys.length - b.keys.length);
+  return { inventory: inventoryFromKits(kits), subsets };
+}
+
+function checkModel(model, profile, context) {
   const exclusions = [];
   const unknowns = [];
   const confirmed = [];
-  const missingKits = Object.entries(model.kits).filter(([kit, quantity]) => (profile.kits[kit] ?? 0) < quantity);
-  if (missingKits.length) {
-    const missing = missingKits.map(([kit, quantity]) => `${KITS[kit] ?? kit} × ${quantity - (profile.kits[kit] ?? 0)}`);
-    exclusions.push(`还缺 ${missing.join('、')}`);
+  const stock = assessParts(model, context.inventory);
+  stock.available = stock.referenceFits;
+  const kitOptions = [];
+  if (!stock.available) {
+    exclusions.push(`按参考规则仍缺 ${stock.referenceMissingTotal} 件，详见用料表`);
   } else {
-    confirmed.push('现有套装数量足够');
+    if (!stock.strictFits) unknowns.push(`有 ${stock.missing.length} 类配件需补齐或核对替代规则`);
+    else confirmed.push('已登记的零件逐项数量足够');
+    for (const { keys, inventory } of context.subsets) {
+      if (kitOptions.length && keys.length > kitOptions[0].length) break;
+      if (fitsReference(model.bom, inventory)) kitOptions.push(keys);
+    }
   }
-  if (model.minMonths == null) unknowns.push('官方未列此模型的起始月龄');
+  if (model.extra) unknowns.push(model.extra);
+  if (model.minMonths == null) unknowns.push('起始月龄待原图纸确认');
+  else if (model.ageSource !== 'manufacturer') unknowns.push('月龄来自参考目录，需要进一步核对');
+  const ageLabel = model.ageSource === 'manufacturer' ? '官方' : '参考目录';
   if (profile.ageMonths == null) {
     unknowns.push('填写孩子的月龄后可核对年龄');
   } else if (model.minMonths != null && model.minMonths > profile.ageMonths) {
-    exclusions.push(`官方从 ${model.minMonths} 个月起，目前相差 ${model.minMonths - profile.ageMonths} 个月`);
+    exclusions.push(`${ageLabel}从 ${model.minMonths} 个月起，目前相差 ${model.minMonths - profile.ageMonths} 个月`);
   } else if (model.maxMonths != null && profile.ageMonths > model.maxMonths) {
     exclusions.push('已超过模型标示的年龄范围');
   } else if (model.minMonths != null) {
-    confirmed.push(`已达到官方起始月龄（${model.minMonths} 个月）`);
+    confirmed.push(`已达到${ageLabel}起始月龄（${model.minMonths} 个月）`);
   }
   let rotated = false;
   if (!model.dimensions) {
@@ -140,15 +163,20 @@ function checkModel(model, profile) {
     if (model.goals.includes(profile.goal)) confirmed.push(`可练习「${profile.goal}」`);
     else exclusions.push(`本次选择了「${profile.goal}」，该模型的活动为${model.goals.join('、')}`);
   }
-  return { model, status: exclusions.length ? 'excluded' : unknowns.length ? 'review' : 'match', reasons: [...exclusions, ...unknowns, ...confirmed], rotated };
+  const minKitTypes = kitOptions[0]?.length ?? null;
+  // Rank rich routes within each suitability group. This score measures browsing interest only.
+  const score = (model.focus ? 32 : 0) + (minKitTypes ?? 0) * 7
+    + Math.min(model.activityCount ?? 0, 3) * 7 + Math.min(model.features?.length ?? 0, 4) * 3
+    + (model.ageSource === 'manufacturer' ? 8 : 0) + (stock.strictFits ? 12 : 0);
+  return { model, stock, minKitTypes, kitOptions, score, status: exclusions.length ? 'excluded' : unknowns.length ? 'review' : 'match', reasons: [...exclusions, ...unknowns, ...confirmed], rotated };
 }
 
 export function evaluateModels(models, rawProfile) {
   const profile = normalizeProfile(rawProfile);
   const priority = { match: 0, review: 1, excluded: 2 };
-  const goalScore = ({ model }) => Number(model.goals.includes(profile.goal));
-  // Stable sorting preserves the catalog's curated activity mix for tied results.
-  return models.map(model => checkModel(model, profile)).sort((a, b) => {
-    return priority[a.status] - priority[b.status] || goalScore(b) - goalScore(a);
-  });
+  const context = stockContext(profile.kits);
+  return models.map(model => checkModel(model, profile, context)).sort((a, b) =>
+    Number(b.stock.available) - Number(a.stock.available)
+    || priority[a.status] - priority[b.status] || b.score - a.score
+    || a.model.id.localeCompare(b.model.id, 'en', { numeric: true }));
 }

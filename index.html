@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#faf9f4">
-  <meta name="description" content="用已有的 QUADRO 套装，按月龄、房间净空和想玩的动作，挑选官方搭建方案。">
+  <meta name="description" content="合并已有 QUADRO 套装的零件，从官方、社区和早期软件模型中，按空间、月龄和玩法挑选方案。">
   <title>搭搭手册 · QUADRO 家庭方案库</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231a4536'/%3E%3Cpath d='M8 23V9h15v14z' stroke='%23f8d45a' fill='none' stroke-width='4'/%3E%3Ccircle cx='8' cy='9' r='3' fill='%23f17349'/%3E%3Ccircle cx='23' cy='23' r='3' fill='%2359a0bb'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
@@ -29,9 +29,9 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <div class="eyebrow"><span class="hero-rule"></span>QUADRO MODEL PLANNER</div>
-        <h1 id="hero-title">下一次，<br>在家搭什么<span class="hero-question">？</span></h1>
-        <p>从已有的套装出发，按孩子的月龄、活动空间<br class="wide-break">和想练习的动作挑选官方搭建方案。</p>
-        <a class="primary hero-cta" href="#library" id="hero-browse">挑选方案 <span data-icon="down"></span></a>
+        <h1 id="hero-title">合并零件，<br><span id="stock-total">…</span>款候选。</h1>
+        <p id="hero-stock-note">正在合并套装库存并逐款核对零件清单。</p>
+        <div class="hero-actions"><a class="primary hero-cta" href="#library" id="hero-browse">看可搭方案 <span data-icon="down"></span></a><button type="button" class="hero-family" id="hero-family">按家庭条件选 <span data-icon="right"></span></button></div>
       </div>
       <div class="hero-art">
         <div class="hero-grid"></div>
@@ -40,31 +40,39 @@
       </div>
     </section>
     <div id="storage-note" class="notice" hidden></div>
+    <div id="model-notice" class="notice" role="status" hidden></div>
+    <div id="library-notice" class="notice" role="status" hidden></div>
     <section class="workspace" id="library" aria-label="方案筛选与结果">
       <aside class="filters">
         <details id="filter-panel" open>
-          <summary class="filter-heading"><span><span data-icon="filter"></span>搭建条件</span><span class="fold-icon" data-icon="chevron"></span></summary>
+          <summary class="filter-heading"><span><span data-icon="settings"></span>家庭条件</span><span class="fold-icon" data-icon="chevron"></span></summary>
           <div class="filter-body">
-            <fieldset><legend>拥有的套装</legend><div class="kits" id="kit-controls"></div></fieldset>
+            <fieldset><legend>合并这些套装的零件</legend><div class="kits" id="kit-controls"></div></fieldset>
             <fieldset><legend><label for="age-input">孩子的月龄</label></legend><div class="measure"><input id="age-input" type="number" inputmode="numeric" min="0" step="1" placeholder="填写月龄"><span>个月</span></div></fieldset>
             <fieldset><legend>房间可用净空</legend><div class="room-row"><div class="measure"><input id="length-input" aria-label="房间无障碍净长，厘米" type="number" inputmode="decimal" step="any" min="0.1" placeholder="净长"><span>cm</span></div><b aria-hidden="true">×</b><div class="measure"><input id="width-input" aria-label="房间无障碍净宽，厘米" type="number" inputmode="decimal" step="any" min="0.1" placeholder="净宽"><span>cm</span></div></div><p class="hint" id="clearance-hint">量取无家具阻挡的长方形区域。核算时，模型四周各留至少 200 cm。</p></fieldset>
-            <fieldset><legend><label for="goal-input">想练习的动作</label></legend><select id="goal-input"></select></fieldset>
+            <button type="button" class="secondary" id="personalize">查看家庭适配 <span data-icon="right"></span></button>
           </div>
         </details>
       </aside>
       <div class="results">
-        <div class="collection-heading"><div><div class="eyebrow collection-kicker"><span></span><i id="collection-en">MODEL LIBRARY</i></div><h2 id="collection-title">搭建方案库</h2></div><label class="sort"><span class="visually-hidden">方案排序</span><span data-icon="sort"></span><select id="sort-input"><option value="match">匹配优先</option><option value="area">占地从小到大</option></select></label></div>
-        <div class="result-bar"><div class="status-tabs" id="status-tabs" role="group" aria-label="匹配状态"></div><span class="result-count" id="result-count" aria-live="polite"></span></div>
+        <div class="collection-heading"><div><div class="eyebrow collection-kicker"><span></span><i id="collection-en">MODEL LIBRARY</i></div><h2 id="collection-title">搭建方案库</h2></div><label class="sort"><span class="visually-hidden">方案排序</span><span data-icon="sort"></span><select id="sort-input"><option value="match">综合玩法优先</option><option value="area">占地从小到大</option><option value="pieces">用件从少到多</option><option value="id">按模型编号</option></select></label></div>
+        <div class="mode-tabs" id="mode-tabs" role="group" aria-label="浏览范围"></div>
+        <div class="mix-choices" id="mix-choices" role="group" aria-label="混搭范围"></div>
+        <div class="query-row"><label class="search-box"><span data-icon="search"></span><input id="model-query" type="search" placeholder="搜索模型名称、编号或玩法" autocomplete="off"></label><button type="button" class="refine-button" id="refine-button" aria-expanded="false" aria-controls="library-filters"><span data-icon="filter"></span>细筛<span id="refine-count" hidden></span></button></div>
+        <div class="library-filters" id="library-filters" hidden><label>模型来源<select id="type-input"><option value="">全部来源</option><option value="official">官方方案</option><option value="community">社区方案</option><option value="legacy">早期软件模型</option></select></label><label>结构类型<select id="feature-input"><option value="">全部结构</option></select></label><label>玩法动作<select id="goal-input"></select></label><label>搭建复杂度<select id="complexity-input"><option value="">全部难度</option><option>简易</option><option>进阶</option><option>复杂</option></select></label><label>库存口径<select id="rule-input"><option value="">全部可搭口径</option><option value="strict">逐件数量充足</option><option value="exceptions">有差项待核对</option></select></label><button type="button" class="text-button" id="reset-filters">清除筛选</button></div>
+        <div class="result-bar"><div id="result-summary" class="result-summary"></div><span class="result-count" id="result-count" aria-live="polite"></span></div>
+        <div class="compare-bar" id="compare-bar" hidden></div>
         <div id="results-grid" class="card-grid"></div>
         <noscript><p>请启用 JavaScript 以使用筛选与收藏，也可直接打开 <a href="https://quadroworld.com/en/designs" rel="noreferrer" target="_blank">QUADRO 官方模型库</a>。</p></noscript>
       </div>
     </section>
-    <footer><span class="footer-brand"><span class="dot-set" aria-hidden="true"><b></b><b></b><b></b><b></b></span>搭搭手册</span><span>独立家庭选型工具</span><a href="https://quadroworld.com/files/manuals/Sicherheitsanweisung.pdf#page=17" rel="noreferrer" target="_blank">官方安全手册 <span data-icon="external"></span></a></footer>
+    <footer><span class="footer-brand"><span class="dot-set" aria-hidden="true"><b></b><b></b><b></b><b></b></span>搭搭手册</span><span>独立家庭选型工具</span><a class="reference-credit" href="https://mynthquadro.github.io/" rel="noreferrer" target="_blank">零件资料参考 · 攀爬架宝库</a><a href="https://quadroworld.com/files/manuals/Sicherheitsanweisung.pdf#page=17" rel="noreferrer" target="_blank">官方安全手册 <span data-icon="external"></span></a></footer>
   </main>
   <dialog id="detail-dialog" aria-labelledby="detail-title"><div class="dialog-shell"><button type="button" class="icon-button dialog-close" aria-label="关闭" data-close><span data-icon="x"></span></button><div id="detail-content"></div></div></dialog>
+  <dialog id="compare-dialog" aria-labelledby="compare-title"><div class="dialog-shell"><button type="button" class="icon-button dialog-close" aria-label="关闭" data-close><span data-icon="x"></span></button><div class="eyebrow collection-kicker"><span></span>MODEL COMPARISON</div><h2 id="compare-title">并排比较方案</h2><div id="compare-content"></div></div></dialog>
   <dialog id="profile-dialog" aria-labelledby="profile-title"><div class="dialog-shell profile-shell"><button type="button" class="icon-button dialog-close" aria-label="关闭" data-close><span data-icon="x"></span></button>
     <div class="eyebrow collection-kicker"><span></span>FAMILY PROFILE</div><h2 id="profile-title">家庭配置</h2>
-    <p class="dialog-intro">筛选条件和收藏保存在当前浏览器。将快照发给家人，即可在另一台设备上打开同一份选择。</p>
+    <p class="dialog-intro">套装、月龄、房间尺寸、玩法动作和收藏保存在当前浏览器。将快照发给家人，即可在另一台设备上打开同一份选择。</p>
     <div class="profile-summary" id="profile-summary"></div>
     <section class="profile-group"><h3>分享这份配置</h3><p>配置链接包含当前条件和收藏，持有链接的人都可以读取。后续修改可再次分享。</p><div class="actions"><button type="button" class="primary" id="copy-link"><span data-icon="link"></span>复制配置链接</button><button type="button" class="secondary" id="export-file"><span data-icon="download"></span>导出文件</button></div></section>
     <section class="profile-group"><h3>导入家庭配置</h3><p>导入后会以文件中的条件和收藏替换本机配置。</p><div class="actions"><button type="button" class="secondary" id="import-button"><span data-icon="upload"></span>选择 JSON 文件</button><button type="button" class="text-button" id="show-json">使用文本</button></div><input type="file" id="import-file" accept=".json,application/json" hidden></section>

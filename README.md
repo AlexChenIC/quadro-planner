@@ -1,31 +1,31 @@
-# QUADRO 搭建手册
+# 搭搭手册 · QUADRO 零件选型库
 
-[打开中文选型页](https://alexchenic.github.io/quadro-planner/) · [在 Claude 打开搭搭手册](https://claude.ai/artifact/Vv4iCJwTuCgjLmJoTLbN8T)
+[打开中文选型页](https://alexchenic.github.io/quadro-planner/) · [在 Claude 打开](https://claude.ai/artifact/Vv4iCJwTuCgjLmJoTLbN8T)
 
-用已有的 Adventure、Beginner 和 Evolution 从 57 个精选官方模型中挑选。填写孩子的月龄、套装数量与可用空地的长宽，选择这次想玩的动作。每个候选都列出核对依据，并链接到 QUADRO 的模型资料和搭建说明。
+选择 Adventure、Beginner、Evolution 的盒数。页面把各套装的零件放进同一份库存，按每个设计的用料逐项计算。冒险坡道、球池连台、游戏屋等跨套装设计都能进入候选。
 
-## 页面如何筛选
+## 三套各一盒时
 
-- **套装**按官方模型的整套用料核对。一行代表一次搭一个模型，假设套装完整、零件可用。
-- **月龄**取自各模型的起始月龄。孩子当天的兴趣、能力和所需看护仍需现场判断。
-- **空间**按矩形净空计算，允许长宽旋转 90°。模型四周各留至少 200 cm，因此本体长宽分别加 400 cm。尺寸未填全时，结果会提示还需要核对什么。模型总高、平台高与自由跌落高度有不同含义。[官方安全手册 §6–8](https://quadroworld.com/files/manuals/Sicherheitsanweisung.pdf#page=16)
-- **活动**采用本项目整理的中文标签。选择一个动作后，候选方案须同时包含这个动作。选「全部动作」即可浏览其他类型。
-- **收藏与分享**保存在当前浏览器。配置链接可在两台设备间传递一次快照，持有链接的人可以读取其中的选型条件和收藏。家庭也可导出 JSON 另行保存。
+| 库存筛选 | 款数 | 用途 |
+| --- | ---: | --- |
+| 参考规则可列入 | 381 | 包含 264 个厂商编号、102 个社区 DIY 设计、15 个早期软件模型 |
+| 50 类已登记零件均充足 | 344 | 查看需要数量、库存与用完后没有余量的关键零件 |
+| 需核对缺件或替代项 | 37 | 点开具体缺件、数量以及参考站采用的规则 |
+| 至少要混合两类套装 | 143 | 其中 27 个必须用上三类套装 |
 
-## 资料来源
+参考库共有 1,376 条设计记录。作品以原作者或厂商编号标识。每次计算假设库存完整、所有零件可用于这一个方案。参考规则允许某些板件替代，并在检索时忽略部分布件、双管连接件、铝型材和池衬。逐项清单保留这些差额。螺丝、绳带及专用附件还需按原图核对。[参考站「攀爬架宝库」](https://mynthquadro.github.io/)
 
-套装、模型编号、年龄、外形尺寸和说明书以制造商模型库为依据，打开具体模型可以复核。多件套、需要额外配件和有多组互相冲突尺寸的方案只在能准确表示条件时收录。型号目录覆盖上述三种套装，原厂数据库还包含其他产品。
+## 看图和评估
 
-- [Adventure 模型](https://quadroworld.com/en/designs/by-product/adventure) · [Beginner 模型](https://quadroworld.com/en/designs/by-product/beginner) · [Evolution 模型](https://quadroworld.com/en/designs/by-product/evolution)
-- [官方套装与安全说明书下载](https://quadroworld.com/en/downloads)
-- [参考项目「攀爬架宝库」](https://mynthquadro.github.io/)提供按零件盘点、搜索更多 DIY 方案的工具。
+- 381 个候选中有 353 个可旋转、缩放，由对应 QDF 的空间位置绘制。其余 28 个早期 DIY 模型可打开作者原图及图纸。结构示意用于比较布局。实际搭建以原图的连接方法、紧固件和附件为准。
+- 搜索编号或中文名称，按来源、玩法、用件规模和跨套装组合筛选。一次可并排比较 2–3 款。资料页会算出最少用几类套装，少用一类时差哪些件，以及房间长宽还剩多少。
+- 「家庭适配」叠加月龄、房间尺寸和目标动作。年龄依据区分厂商资料与社区登记，缺少整组尺寸或适用年龄时标为待核对。官方安全手册要求四周各留出 200 cm 无障碍空间。室内净空计算会试长宽互换，本体与平台高度分别核查。[官方安全手册 §6–8](https://quadroworld.com/files/manuals/Sicherheitsanweisung.pdf#page=16)
+- 配置和收藏保存在当前浏览器。通过家庭配置链接或 JSON 文件可以在家人设备之间交换一次快照。
 
-本项目由家庭独立制作。模型图和搭建说明链接到 QUADRO 官方资料，中文名称与活动分类由本项目整理。
+## 数据与署名
 
-## 本地运行
+库存规则和模型检索参考「好好搭」攀爬架宝库，固定到其公开版本。网站链接回厂商及社区作者的图片、PDF 和 QDF。项目自行实现中文浏览界面、清单核对、选型评估及结构绘图。完整目录在浏览器从固定版本加载，并校验 SHA-256。站内包含三套各一盒时的查询结果，可在离线或 Claude 受限环境下使用。每种套装减至零时仍能准确核对；超过这一库存时，需完整目录才可搜索全部新增候选。[参考数据版本](https://github.com/mynthquadro/mynthquadro.github.io/tree/26db5b6a59611ada7cd4ce1f3e6f931183022924) · [QUADRO 模型资料库](https://quadroworld.com/en/designs) · [官方说明书下载](https://quadroworld.com/en/downloads)
 
-在仓库目录执行 `python3 -m http.server 8000`，然后打开 `http://localhost:8000`。网站以静态文件运行，支持 GitHub Pages。使用 Node 22 或更新版本执行 `node --test` 可检查选型规则。
+## 本地运行与发布
 
-## 在 Claude Code 发布
-
-运行 `npm ci` 和 `npm run build:artifact`，得到可离线打开的 `dist/quadro-planner.html`。在已登录的 Claude Code 会话中让它把这个文件发布为 Artifact。页面会内嵌脚本、样式和首页插图。在限制外部图片的宿主里，方案卡仍可显示占地示意并打开原厂图纸。[Claude Code Artifacts 文档](https://code.claude.com/docs/en/artifacts)
+在仓库目录执行 `python3 -m http.server 8000`，打开 `http://localhost:8000`。`npm test` 检查库存、跨套装组合、月龄、净空边界及家庭配置。GitHub Pages 从 `main` 发布静态文件。运行 `npm ci` 与 `npm run build:artifact` 可以生成可离线打开的 `dist/quadro-planner.html`，供 Claude Code 发布。[Claude Code Artifacts 文档](https://code.claude.com/docs/en/artifacts)

@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultProfile, evaluateModels, normalizeProfile, exportProfile, importProfile, profileLink, readProfileLink } from '../engine.js';
+import { models } from '../library.js';
+import { assessDesign } from '../assessment.js';
+import { fitsReference, fitsStrict, inventoryFromKits } from '../parts.js';
 
-const model = {
-  id: 'B0127', kits: { beginner: 1, adventure: 1 }, minMonths: 12,
-  dimensions: [233, 125, 85], goals: ['攀爬跨步', '滑行']
-};
+const model = models.find(row => row.id === 'B0127');
 const exactFit = { ...defaultProfile(), ageMonths: 12, roomLength: 633, roomWidth: 525 };
 const evaluate = (changes, target = model) => evaluateModels([target], { ...exactFit, ...changes })[0];
 
@@ -48,4 +48,41 @@ test('file and fragment both round-trip Unicode goals, zero inventory, and saved
   assert.throws(() => importProfile('{"kits":{}}'));
   assert.throws(() => importProfile(exportProfile(profile).replace('"clearance": 200', '"clearance": -10')));
   assert.throws(() => importProfile(exportProfile(profile).replace('"version": 1', '"version": 99')));
+});
+
+test('the 381-model inventory and its strict and mixed-kit subsets agree with the source example', () => {
+  const entries = evaluateModels(models, defaultProfile());
+  assert.equal(entries.filter(x => x.stock.available).length, 381);
+  assert.equal(entries.filter(x => x.stock.strictFits).length, 344);
+  assert.deepEqual([1, 2, 3].map(n => entries.filter(x => x.minKitTypes === n).length), [238, 116, 27]);
+  assert.deepEqual(['official', 'community', 'legacy'].map(type => entries.filter(x => x.model.sourceType === type).length), [264, 102, 15]);
+  assert.equal(new Set(models.map(m => m.key)).size, 381);
+  for (const [kit, count] of [['beginner', 29], ['adventure', 42], ['evolution', 229]]) {
+    const inventory = inventoryFromKits({ [kit]: 1 });
+    assert.equal(models.filter(m => fitsReference(m.bom, inventory)).length, count);
+  }
+});
+
+test('a manufacturer recipe can be built from different kits, with an identifiable limiting part', () => {
+  const record = models.find(m => m.id === 'B0124');
+  assert.equal(record.kits.adventure, 2);
+  const [entry] = evaluateModels([record], exactFit);
+  assert.equal(entry.stock.strictFits, true);
+  assert.equal(entry.minKitTypes, 3);
+  assert.match(assessDesign(entry, exactFit)[1].text, /平面直角接头差 1 件/);
+});
+
+test('relaxed panel matching consumes ordinary panels once; a listed accessory may still need confirmation', () => {
+  const inventory = inventoryFromKits({ beginner: 1 });
+  const bom = Array(50).fill(0);
+  bom[18] = 1;
+  assert.equal(fitsReference(bom, inventory), true);
+  assert.equal(fitsStrict(bom, inventory), false);
+  bom[16] = 1;
+  assert.equal(fitsReference(bom, inventory), false);
+  const table = models.find(m => m.id === 'B0074');
+  const [result] = evaluateModels([table], { ...exactFit, ageMonths: 15, roomLength: 900, roomWidth: 900 });
+  assert.equal(result.stock.strictFits, true);
+  assert.equal(result.status, 'review');
+  assert.match(result.reasons[0], /XS/);
 });
