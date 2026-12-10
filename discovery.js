@@ -1,4 +1,5 @@
 import { getSlideEvidence } from './slide-evidence.js';
+import { placementFromParams } from './placement.js';
 
 export { getSlideEvidence };
 
@@ -85,6 +86,10 @@ export function readDiscoveryShortcut(hash) {
   const pick = params.get('pick');
   if (pick !== 'custom' && !Object.hasOwn(DISCOVERY_PRESETS, pick)) return null;
   const age = params.get('age');
-  return { discovery: discoveryFromParams(params),
+  const shortcut = { discovery: discoveryFromParams(params),
     ageMonths: age != null && /^\d{1,4}$/.test(age) && Number(age) <= 1200 ? Number(age) : null };
+  if (params.has('placement') && ['gridL', 'gridW', 'walls'].some(key => params.has(key))) {
+    shortcut.placement = placementFromParams(params);
+  }
+  return shortcut;
 }

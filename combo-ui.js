@@ -20,7 +20,7 @@ function maximumExtra(model, plan) {
   model.bom.forEach((required, i) => { if (required) max = Math.min(max, Math.floor(plan.remaining[i] / required)); });
   return Math.max(0, max);
 }
-export function createComboPanel({ getData, explainUnlisted, setQuantity, inspect, share, requestFullLibrary, visual, element, button, ageWithSource, externalLink }) {
+export function createComboPanel({ getData, explainUnlisted, setQuantity, inspect, share, requestFullLibrary, placementNote, visual, element, button, ageWithSource, externalLink }) {
   let kind = 'table', selection = '', modelList = [], previewStamp = '';
   let lastModels, lastPlan;
   const picker = $('#combo-pick'), quantity = $('#combo-quantity'), search = $('#combo-find');
@@ -45,6 +45,7 @@ export function createComboPanel({ getData, explainUnlisted, setQuantity, inspec
   }
   function refreshPreview(plan = getData().plan) {
     const item = modelList.find(item => item.key === selection), model = item?.model;
+    paintPlacement(model);
     const max = maximumExtra(model, plan);
     const stamp = [selection,item?.label,item?.note,model?.ageSource,model?.minMonths].join('/');
     if (previewStamp !== stamp) {
@@ -71,6 +72,12 @@ export function createComboPanel({ getData, explainUnlisted, setQuantity, inspec
       hint = shortages.length ? '余料不足：' + shortages.slice(0,3).join('，') + '。' : explainUnlisted(model) || '此款有未覆盖的用件或附件，需要按图另行核对。';
     } else hint = '按当前余料，最多可再保留 ' + max + ' 份。';
     $('#combo-limit').textContent = hint;
+  }
+  function paintPlacement(model) {
+    const note = placementNote(model);
+    const line = $('#combo-item-placement');
+    line.hidden = !note;
+    line.textContent = note && '这款单独摆放 · ' + note;
   }
   function changeKind(next) {
     kind = next; selection = ''; quantity.value = '1';
@@ -154,7 +161,10 @@ export function createComboPanel({ getData, explainUnlisted, setQuantity, inspec
   }
   function render() {
     const {plan,models} = getData();
-    if (plan === lastPlan && models === lastModels) return;
+    if (plan === lastPlan && models === lastModels) {
+      paintPlacement(modelList.find(item => item.key === selection)?.model);
+      return;
+    }
     if (models!==lastModels) refreshPicker(); else refreshPreview(plan);
     lastModels=models;lastPlan=plan;
     paintHeld(plan);paintInventory(plan);

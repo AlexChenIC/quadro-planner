@@ -12,6 +12,12 @@
 - 也可以分别选择用件规模（进阶从 75 件起，复杂从 150 件起）、有无滑梯、动作数量和月龄范围。每种动作只计一次，方案详情列出滑梯判断依据。
 - [全部玩法](https://quadro-alice.vercel.app/#pick=all)可重新浏览简单模型。切换玩法保留套装、月龄、房间尺寸与收藏。自定义条件随家庭链接或 JSON 导出。
 
+## 按横杆格数和墙面选
+
+展开「占地与靠墙」，可分别限定长、宽，每半格一档。直角框架的一格中心距约 40 cm，半格约 20 cm。外沿按中心距总和再加 5 cm 估算，三格乘两格约 125 × 85 cm。筛选使用每款登记的本体尺寸，包含标注范围内的突出部位。长宽均填时会尝试转 90°。[打开摆放筛选](https://quadro-alice.vercel.app/#placement) · [QUADRO 三格乘两格的实物方案](https://quadroworld.com/en/designs/a0255/open-play-corner-for-toddlers)
+
+「一面墙」或「两面墙角」按每款图纸中可接近的开口、坡道、桌边和座位初选。资料不足的款式可在「资料待核」中查看。厂家明确命名为墙角设计的 A0261 在详情单独标明依据。房间适配仍在四周计入至少 200 cm 无障碍净距。组合页按下一款模型单独核算格数，整组的摆位与通道需要再量。[A0261 官方模型页](https://quadroworld.com/en/designs/a0261/beautiful-corner-wall-design-with-semi-enclosed-area-tunnel-ramp) · [厂家安全手册 §8](https://quadroworld.com/files/manuals/Sicherheitsanweisung.pdf#page=17)
+
 ## 同时保留桌凳和游乐架
 
 [打开组合拼搭](https://quadro-alice.vercel.app/#combo)，选一件想留着用的家具，加入保留清单。可以增加同款数量，也可以从余料候选中再选一款。每次加入或移除，页面都会按 50 类登记零件重新扣算。每张候选卡代表还能单独再加一份，后续可选项随已保留的模型变化。

@@ -5,6 +5,7 @@ import { createComboPanel } from './combo-ui.js';
 import { COMBO_COMPONENTS } from './furniture-options.js';
 import { assessDesign } from './assessment.js';
 import { hasModelGeometry, renderModelPreview } from './visuals.js';
+import { MAX_GRID, outerSpan, enclosingGrid, emptyPlacement, placementActive, placementSummary, checkPlacement, wallEvidence, wallNames } from './placement.js';
 import { KITS, GOALS, defaultProfile, normalizeProfile, evaluateModels, exportProfile, importProfile, profileLink, readProfileLink } from './engine.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -76,6 +77,7 @@ let loadFailed = false;
 let view = 'stock';
 let comboStep = 'edit';
 let showExcluded = false;
+let placementBucket = 'match';
 let mixSelection = 0;
 let take = batchSize;
 let entries = [];
@@ -136,13 +138,14 @@ function applyDiscoveryShortcut() {
   catch (error) { notice(error.message); return; }
   if (!shortcut) return;
   profile.discovery = normalizeDiscovery(shortcut.discovery);
+  if (shortcut.placement) { profile.placement = shortcut.placement; placementBucket = 'match'; }
   if (profile.ageMonths == null && shortcut.ageMonths != null) profile.ageMonths = shortcut.ageMonths;
   view = 'stock'; take = batchSize; showExcluded = false;
   clearViewSelections(); save(); syncInputs(); render();
-  setLocalHash(routeModel ? modelHash(routeModel) : '#library');
-  if (!routeModel) $('#library').scrollIntoView();
+  setLocalHash(routeModel ? modelHash(routeModel) : shortcut.placement ? '#placement' : '#library');
+  if (!routeModel && !shortcut.placement) $('#library').scrollIntoView();
 }
-function handleLocation() {
+function handleLocation(event) {
   const params = new URLSearchParams(location.hash.slice(1));
   routeModel = params.has('model') ? (params.get('model').trim().toUpperCase() || '!') : '';
   if (awaitingConfig) { awaitingConfig = false; $('#storage-note').hidden = true; }
@@ -155,6 +158,7 @@ function handleLocation() {
       profile.ageMonths = Number(months); save(); syncInputs();
     }
     if (view !== next || comboStep !== step || applyAge) {
+      if (view !== next) placementBucket = 'match';
       view = next; comboStep = step; showExcluded = false; take = batchSize; render();
     }
     const suggested = next === 'combo' && params.get('suggest');
@@ -191,6 +195,10 @@ function handleLocation() {
     if (shared) adopt();
   } else if (params.has('pick')) applyDiscoveryShortcut();
   syncModelRoute();
+  if (params.has('placement') && view !== 'saved' && !routeModel) {
+    const previousHash = event?.oldURL ? new URL(event.oldURL).hash.slice(1) : '';
+    if (!new URLSearchParams(previousHash).has('model')) openPlacement();
+  }
 }
 function kitText(kits) {
   return Object.entries(kits).filter(([, n]) => n > 0).map(([kit, n]) => (KITS[kit] || kit) + (n > 1 ? ' × ' + n : '')).join(' + ');
@@ -237,6 +245,7 @@ function updateKitControls() {
 }
 function replaceProfile(next) {
   profile = normalizeProfile(next);
+  placementBucket = 'match';
   take = batchSize; showExcluded = false; clearViewSelections();
   save(); syncInputs(); render(); paintProfile(); loadProfileModels();
 }
@@ -246,7 +255,9 @@ function summary() {
   return [profile.ageMonths == null ? '未填写月龄' : profile.ageMonths + ' 个月', dims, profile.goal || '全部动作', presetNames[selectedPreset()] || '自定义玩法', profile.saved.length + ' 个收藏', (profile.held || []).reduce((sum,item) => sum + item.quantity,0) + ' 份保留模型'].join(' · ');
 }
 function paintProfile() {
-  $('#profile-summary').replaceChildren(element('p', '', kitText(profile.kits) || '尚未选择套装'), element('p', '', summary()));
+  const box = $('#profile-summary');
+  box.replaceChildren(element('p', '', kitText(profile.kits) || '尚未选择套装'), element('p', '', summary()));
+  if (placementActive(profile.placement)) box.append(element('p', '', '摆放条件 · ' + placementSummary(profile.placement)));
 }
 function toggleSaved(id, returnFocus = false) {
   const had = profile.saved.includes(id);
@@ -279,7 +290,7 @@ function makeBadge(text, tone = 'review') {
   return element('span', 'status-pill ' + tone, text);
 }
 function getEntries() {
-  const key = JSON.stringify([modelRevision, profile.kits, profile.ageMonths, profile.roomLength, profile.roomWidth, profile.clearance, profile.goal]);
+  const key = JSON.stringify([modelRevision, profile.kits, profile.ageMonths, profile.roomLength, profile.roomWidth, profile.clearance, profile.goal, profile.placement]);
   if (key !== cacheKey) {
     entries = evaluateModels(models, profile);
     entryLookup = new Map(entries.map(entry => [modelKey(entry.model), entry]));
@@ -324,7 +335,7 @@ function setHeldQuantity(key, quantity) {
 }
 function selectView(next, scroll = true) {
   const changed = next !== view;
-  if (changed) comboStep = 'edit';
+  if (changed) { comboStep = 'edit'; placementBucket = 'match'; }
   view = next; showExcluded = false; take = batchSize;
   if (changed || routeModel || !location.hash) setLocalHash(currentViewHash(), true);
   routeModel = ''; pendingSuggestion = ''; $('#model-notice').hidden = true;
@@ -334,7 +345,7 @@ function selectView(next, scroll = true) {
 function selectComboStep(step) {
   if (view !== 'combo') return;
   if (comboStep !== step) {
-    comboStep = step; setLocalHash(currentViewHash(), true); render();
+    comboStep = step; placementBucket = 'match'; setLocalHash(currentViewHash(), true); render();
   }
   const tab = $(step === 'results' ? '#combo-results-step' : '#combo-edit-step');
   tab.focus({ preventScroll: true });
@@ -398,6 +409,79 @@ function paintDiscoveryControls() {
 function clearViewSelections() {
   for (const id of ['#model-query', '#type-input', '#feature-input', '#rule-input']) $(id).value = '';
   mixSelection = 0;
+}
+function setPlacement(next) {
+  profile.placement = next; placementBucket = 'match'; showExcluded = false; take = batchSize;
+  save(); render();
+}
+function clearPlacement() {
+  setPlacement(emptyPlacement());
+  $('#placement summary').focus();
+}
+function openPlacement() {
+  $('#placement').open = true;
+  $('#placement summary').focus({ preventScroll: true });
+  $('#placement').scrollIntoView({ block: 'start' });
+}
+function initPlacement() {
+  for (const [field, selector] of [['length', '#grid-length'], ['width', '#grid-width']]) {
+    const select = $(selector);
+    select.add(new Option('不限', ''));
+    for (let units = 0.5; units <= MAX_GRID; units += 0.5) {
+      select.add(new Option(units + ' 格 · ' + outerSpan(units) + ' cm', String(units)));
+    }
+    select.addEventListener('change', () => setPlacement({ ...profile.placement, [field]: select.value === '' ? null : Number(select.value) }));
+  }
+  for (const input of document.querySelectorAll('input[name="wall-sides"]')) {
+    input.addEventListener('change', () => setPlacement({ ...profile.placement, walls: Number(input.value) }));
+  }
+  $('#clear-placement').addEventListener('click', clearPlacement);
+  for (const bucket of ['match', 'review']) {
+    $('#placement-' + bucket).addEventListener('click', () => { placementBucket = bucket; take = batchSize; render(); });
+  }
+}
+function paintPlacement() {
+  const p = profile.placement;
+  $('#grid-length').value = p.length ?? '';
+  $('#grid-width').value = p.width ?? '';
+  $('input[name="wall-sides"][value="' + p.walls + '"]').checked = true;
+  $('#placement-summary').textContent = placementSummary(p);
+  $('#clear-placement').hidden = !placementActive(p);
+  $('#placement-wall-note').hidden = !p.walls;
+  $('#placement-clearance').textContent = profile.clearance;
+  const preview = $('#grid-preview');
+  preview.hidden = p.length == null || p.width == null;
+  if (!preview.hidden) {
+    const scale = Math.min(86 / p.length, 52 / p.width);
+    preview.style.width = (p.length * scale) + 'px';
+    preview.style.height = (p.width * scale) + 'px';
+    preview.style.setProperty('--pitch', scale + 'px');
+    preview.dataset.walls = p.walls;
+  }
+  const limits = p.length != null && p.width != null
+    ? '本体上限约 ' + outerSpan(p.length) + ' × ' + outerSpan(p.width) + ' cm，可转 90° 摆放。'
+    : p.length != null ? '模型最长一边须在 ' + outerSpan(p.length) + ' cm 以内。'
+    : p.width != null ? '模型较短一边须在 ' + outerSpan(p.width) + ' cm 以内。'
+    : '可只选一个方向，也可同时限制长宽。';
+  $('#placement-dim-note').textContent = limits + (view === 'combo'
+    ? '按每款单独筛选，桌凳与主架一起摆的占地另量。'
+    : '按整款模型标注的外形筛选，房间活动净空另算。');
+}
+function gridDescription(model) {
+  if (!model.dimensions) return '本体尺寸待核';
+  const [l, w] = model.dimensions;
+  return enclosingGrid(Math.max(l, w)) + ' × ' + enclosingGrid(Math.min(l, w)) + ' 格';
+}
+function placementDetail(model) {
+  const p = profile.placement, evidence = wallEvidence(model);
+  const section = detailBlock('占地与靠墙', [
+    model.dimensions ? '按标注的 ' + formatFootprint(model) + ' 本体取整，约需 ' + gridDescription(model) + '（向上取半格）。' : '整款本体尺寸待核，需量出所有构件的外沿。',
+    placementActive(p) ? placementSummary(p) + '。' + checkPlacement(model, p).label + '。' : '',
+    evidence ? evidence.basis + ' · ' + wallNames[evidence.sides] + '候选。' + evidence.note : '这款尚缺可靠的墙面朝向资料。请在图纸中核对入口、出口和成人能接近的方向。',
+    '墙面朝向用于规划摆位，四周仍各计 ' + profile.clearance + ' cm 无障碍净距。'
+  ]);
+  if (evidence?.source) section.append(externalLink('查看这款的朝向依据', evidence.source, 'text-button'));
+  return section;
 }
 function resetExtraFilters() {
   clearViewSelections(); $('#goal-input').value = ''; profile.goal = '';
@@ -530,6 +614,7 @@ function card(entry, index) {
   const key = modelKey(model);
   const article = element('article', 'model-card');
   const pic = visual(model, index);
+  const placement = entry.placement;
   const availability = view === 'combo' ? '余料逐项足够' : view === 'family' ? statusNames[status] : stockLabel(stock);
   const tone = view === 'combo' ? 'match' : view === 'family' ? status : (!stock.available ? 'excluded' : stock.strictFits ? 'match' : 'review');
   pic.append(makeBadge(availability, tone));
@@ -558,6 +643,7 @@ function card(entry, index) {
   const age = element('span', 'card-age', model.minMonths == null ? '适龄待核实' : (model.ageSource === 'manufacturer' ? '厂家 ' : '参考 ') + model.minMonths + ' 个月起' + (model.ageSource === 'manufacturer' ? '' : ' · 待核'));
   if (profile.ageMonths != null && model.minMonths > profile.ageMonths) age.classList.add('later');
   wrapper.append(meta, title, tags, playFacts, facts, age);
+  if (placement) wrapper.append(element('p', 'card-placement ' + placement.state, placement.label));
   if (view === 'family' && entry.reasons?.length) wrapper.append(element('p', 'family-card-reason', entry.reasons[0]));
   const foot = element('div', 'card-foot');
   const inspect = modelAnchor(key, 'details-link', '看搭建方案');
@@ -590,6 +676,13 @@ function filtered(entry, filters) {
 }
 function emptyResults(hasFilters) {
   const empty = element('div', 'empty');
+  if (view !== 'saved' && placementActive(profile.placement) &&
+      (view !== 'combo' || comboData().plan.candidates.some(model => !model.componentOf))) {
+    empty.append(icon('size'), element('h3', '', placementBucket === 'review' ? '当前没有待核的方案' : '当前条件下没有可初选的方案'),
+      element('p', '', '可以调整格数、墙面或玩法。尺寸和朝向资料不足的款式可在「资料待核」中查看。'),
+      button('调整占地与靠墙', 'secondary', openPlacement));
+    return empty;
+  }
   if (view === 'combo') {
     const plan = comboData().plan;
     const hasCandidate = plan.candidates.some(model => !model.componentOf);
@@ -649,7 +742,7 @@ function render() {
   $('#personalize').hidden = inCombo;
   if (inCombo) comboPanel.render();
   $('#finder-tools').hidden = savedView;
-  paintDiscoveryControls();
+  paintDiscoveryControls(); paintPlacement();
   $('#collection-title').textContent = inCombo ? '组合拼搭' : savedView ? '我的收藏夹' : '搭建方案库';
   $('#collection-en').textContent = inCombo ? 'MULTI-BUILD PLANNER' : savedView ? 'SAVED MODELS' : 'MODEL LIBRARY';
   for (const [selector, active] of [['#saved-nav', savedView], ['#browse-nav', !savedView && !inCombo], ['#combo-nav', inCombo]]) {
@@ -674,7 +767,27 @@ function render() {
   const excludedDiscovery = { ...profile.discovery, age: 'all' };
   const excludedScope = view === 'family' ? excluded.filter(entry => matchesDiscovery(entry.model, excludedDiscovery, profile.ageMonths) && filtered(entry, filters)) : [];
   const pool = inCombo ? remaining : view === 'family' ? family : available;
-  const scoped = savedView ? saved : view === 'family' && showExcluded ? excludedScope : pool.filter(entry => matchesDiscovery(entry.model, profile.discovery, profile.ageMonths) && filtered(entry, filters));
+  const candidates = savedView ? saved : view === 'family' && showExcluded ? excludedScope : pool.filter(entry => matchesDiscovery(entry.model, profile.discovery, profile.ageMonths) && filtered(entry, filters));
+  const spaceFilter = !savedView && placementActive(profile.placement);
+  const inMix = entry => inCombo || savedView || !mixSelection || entry.minKitTypes >= mixSelection;
+  const inPlacement = entry => !spaceFilter || entry.placement.state === placementBucket;
+  let scoped = candidates;
+  let matchCount;
+  $('#placement-states').hidden = !spaceFilter;
+  if (spaceFilter) {
+    const counts = { match: 0, review: 0 };
+    scoped = candidates.filter(entry => {
+      const { state } = entry.placement;
+      if (state !== 'outside' && inMix(entry)) counts[state]++;
+      return state === placementBucket;
+    });
+    matchCount = counts.match;
+    for (const [bucket, count] of Object.entries(counts)) {
+      const control = $('#placement-' + bucket);
+      control.querySelector('b').textContent = count;
+      control.setAttribute('aria-pressed', String(bucket === placementBucket));
+    }
+  }
   const mixOptions = [[0, '全部组合'], [2, '需混搭'], [3, '三类合用']];
   $('#mix-choices').replaceChildren(...mixOptions.map(([n, label]) => {
     const count = n ? scoped.filter(entry => entry.minKitTypes >= n).length : scoped.length;
@@ -683,10 +796,10 @@ function render() {
     });
     node.dataset.mix = n; node.setAttribute('aria-pressed', String(mixSelection === n)); return node;
   }));
-  const list = inCombo || savedView || !mixSelection ? scoped.slice() : scoped.filter(entry => entry.minKitTypes >= mixSelection);
+  const list = scoped.filter(inMix);
   if (inCombo) {
     $('#combo-step-held').textContent = (profile.held || []).reduce((n, item) => n + item.quantity, 0);
-    $('#combo-step-count').textContent = list.length;
+    $('#combo-step-count').textContent = matchCount ?? list.length;
     $('#combo-edit-step').setAttribute('aria-pressed', String(comboStep === 'edit'));
     $('#combo-results-step').setAttribute('aria-pressed', String(comboStep === 'results'));
   }
@@ -698,13 +811,14 @@ function render() {
     const checked = list.filter(entry => entry.status === 'match').length;
     const missing = [profile.ageMonths == null ? '月龄' : '', profile.roomLength == null || profile.roomWidth == null ? '房间净尺寸' : ''].filter(Boolean).join('和');
     summary.textContent = showExcluded ? '以下方案的月龄、可用净空或动作条件不符。' : missing ? '补全' + missing + '可继续核对家庭候选。' : checked + ' 款条件匹配，' + (list.length - checked) + ' 款仍需核对。';
-    const excludedCount = excludedScope.filter(entry => !mixSelection || entry.minKitTypes >= mixSelection).length;
+    const excludedCount = excludedScope.filter(entry => inMix(entry) && inPlacement(entry)).length;
     if (showExcluded || excludedCount) summary.append(button(showExcluded ? '返回候选' : '查看排除的 ' + excludedCount + ' 款', 'text-button', () => { showExcluded = !showExcluded; take = batchSize; render(); }));
   } else summary.textContent = savedView ? '显示所有已载入的收藏。' : '';
   const limited = !!(advanced || filters.text || selectedPreset() !== 'all');
-  if (!savedView && (limited || view === 'family')) summary.append(button(inCombo ? '查看全部余料' : '放宽到全部库存', 'text-button', showAllInventory));
+  if (!savedView && (limited || view === 'family')) summary.append(button(spaceFilter ? '放宽其他筛选' : inCombo ? '查看全部余料' : '放宽到全部库存', 'text-button', showAllInventory));
   const resultCount = $('#result-count');
-  resultCount.replaceChildren(element('b', '', list.length + ' 款'), element('small', '', inCombo ? ' / 余料可搭 ' + remaining.length + ' 款' : savedView ? ' / 已收藏 ' + profile.saved.length + ' 款' : ' / 库存候选 ' + available.length + ' 款'));
+  const reviewLabel = spaceFilter && placementBucket === 'review' ? '待核 ' : '';
+  resultCount.replaceChildren(element('b', '', reviewLabel + list.length + ' 款'), element('small', '', inCombo ? ' / 余料可搭 ' + remaining.length + ' 款' : savedView ? ' / 已收藏 ' + profile.saved.length + ' 款' : ' / 库存候选 ' + available.length + ' 款'));
   $('#results-grid').replaceChildren(...(list.length ? list.slice(0, take).map(card) : [emptyResults(!savedView && limited)]));
   $('.load-more')?.remove();
   if (list.length > take) {
@@ -742,6 +856,10 @@ function paintCompare() {
     ['零件库存', entry => stockLabel(entry.stock)], ['套装混搭', mixedLabel], ['家庭条件', entry => statusNames[entry.status]],
     ['滑梯', ({model:m}) => getSlideEvidence(m).label], ['玩法动作', ({model:m}) => getPlayActivities(m).join('、') || '待核对'], ['模型结构', ({model:m}) => m.features?.join('、') || '待核对'],
     ['月龄参考', ({model:m}) => ageWithSource(m)], ['本体长宽高', ({model:m}) => m.dimensions ? m.dimensions.join(' × ') + ' cm' : '待核对'],
+    ['本体约需格数', ({model}) => gridDescription(model)], ['墙面朝向', ({model}) => {
+      const evidence = wallEvidence(model);
+      return evidence ? wallNames[evidence.sides] + '候选。' + evidence.note : '朝向待核';
+    }],
     ['含四周净距', ({model:m}) => roomNeeded(m)], ['搭建复杂度', ({model:m}) => [m.complexity, usedParts(m)].filter(Boolean).join(' · ')],
     ['核对重点', entry => entry.reasons?.[0] || '查模型说明']
   ];
@@ -874,6 +992,7 @@ function paintDetail(id) {
   const content = [meta, title];
   if (model.officialName && model.officialName !== model.name) content.push(element('p', 'official-name', model.officialName));
   content.push(core, sourceLinks);
+  content.push(placementDetail(model));
   if (slide.reason) {
     const evidence = element('details', 'slide-evidence');
     evidence.append(element('summary', '', '滑梯标注 · ' + slide.label), element('p', '', slide.reason));
@@ -1001,6 +1120,11 @@ $('#hero-browse').addEventListener('click', event => {
 $('#combo-edit-step').addEventListener('click', () => selectComboStep('edit'));
 $('#combo-results-step').addEventListener('click', () => selectComboStep('results'));
 $('#combo-see-results').addEventListener('click', () => selectComboStep('results'));
+$('#combo-layout-link').addEventListener('click', event => {
+  if (location.hash === event.currentTarget.hash && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+    event.preventDefault(); openPlacement();
+  }
+});
 $('#play-toggle').addEventListener('click', event => {
   const control = event.currentTarget;
   control.setAttribute('aria-expanded', String(control.getAttribute('aria-expanded') === 'false'));
@@ -1081,6 +1205,7 @@ $('#import-file').addEventListener('change', async event => {
 $('#import-text').addEventListener('click', () => loadFileText($('#transfer-text').value));
 comboPanel = createComboPanel({
   getData: comboData,
+  placementNote: model => model && placementActive(profile.placement) ? checkPlacement(model, profile.placement).label : '',
   explainUnlisted(model) {
     const report = planCombination([model], profile.kits, [{key: modelKey(model), quantity: 1}]);
     return report.issues.find(issue => issue.code !== 'missing-parts')?.message || '';
@@ -1091,6 +1216,6 @@ comboPanel = createComboPanel({
 const compactScreen = matchMedia('(max-width: 700px), (pointer: coarse) and (max-width: 820px), (pointer: coarse) and (max-width: 980px) and (max-height: 500px)');
 const fitFilterPanel = () => { $('#filter-panel').open = !compactScreen.matches; };
 fitFilterPanel(); compactScreen.addEventListener('change', fitFilterPanel);
-initDiscoveryControls(); updateFeatureOptions(); syncInputs(); render(); handleLocation();
+initDiscoveryControls(); initPlacement(); updateFeatureOptions(); syncInputs(); render(); handleLocation();
 loadProfileModels();
 syncOverlays();

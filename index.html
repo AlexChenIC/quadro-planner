@@ -69,7 +69,7 @@
           <button type="button" id="combo-results-step" aria-controls="finder-tools results-grid">余料方案 <b id="combo-step-count">0</b></button>
         </div>
         <section id="combo-board" class="combo-board" aria-label="组合拼搭工作区" hidden>
-          <p class="combo-intro">先选想保留的桌凳或其他模型，再用剩下的零件加搭。每次加入都会扣除这款模型的整份用件。</p>
+          <p class="combo-intro">先选想保留的桌凳或其他模型，再用剩下的零件加搭。每次加入都会扣除这款模型的整份用件。 <a href="#combo&amp;step=results&amp;placement" id="combo-layout-link">设置余料方案的占地与靠墙条件</a></p>
           <div class="combo-columns">
             <section class="combo-picker">
               <h2>先保留什么？</h2>
@@ -79,6 +79,7 @@
               <div class="combo-preview" id="combo-preview"></div>
               <div class="combo-add-row"><label for="combo-quantity">保留数量</label><input id="combo-quantity" type="number" inputmode="numeric" min="1" max="99" step="1" value="1"><button type="button" class="primary" id="combo-add">加入保留清单</button></div>
               <p class="combo-limit" id="combo-limit" aria-live="polite"></p>
+              <p class="combo-placement" id="combo-item-placement" hidden></p>
               <button type="button" class="combo-next secondary" id="combo-see-results">查看余料方案 <span data-icon="right"></span></button>
             </section>
             <section class="combo-selection">
@@ -112,6 +113,26 @@
             </div>
             <p class="discovery-caption">进阶从 75 件起，复杂从 150 件起。<span id="slide-filter-hint" hidden>筛选滑梯时，资料待核实的款式暂不列入。</span></p>
           </section>
+          <details class="placement" id="placement">
+            <summary><span data-icon="size"></span><strong>占地与靠墙</strong><span id="placement-summary">不限</span><span class="placement-chevron" data-icon="chevron"></span></summary>
+            <div class="placement-body">
+              <div class="placement-limits">
+                <label for="grid-length">本体长度上限<select id="grid-length"></select></label>
+                <label for="grid-width">本体宽度上限<select id="grid-width"></select></label>
+              </div>
+              <p class="placement-legend">35 cm 长管搭一格，15 cm 短管搭半格。选项中的厘米数含两端接头。</p>
+              <fieldset class="wall-field"><legend>希望哪几面朝墙？</legend>
+                <div class="wall-choices">
+                  <label><input type="radio" name="wall-sides" value="0" checked><i class="wall-symbol no-wall" aria-hidden="true"></i>不限</label>
+                  <label><input type="radio" name="wall-sides" value="1"><i class="wall-symbol one-wall" aria-hidden="true"></i>一面墙</label>
+                  <label><input type="radio" name="wall-sides" value="2"><i class="wall-symbol two-walls" aria-hidden="true"></i>两面墙角</label>
+                </div>
+              </fieldset>
+              <div class="placement-readout"><p id="placement-dim-note" class="placement-note"></p><div id="grid-preview" class="grid-preview" aria-hidden="true" hidden></div></div>
+              <p class="placement-note" id="placement-wall-note" hidden>按坡口、台阶和开放边初选朝向。实际贴墙安装须有该款专门说明，本页仍按每边 <b id="placement-clearance">200</b> cm 核算净距。 <a href="https://quadroworld.com/files/manuals/Sicherheitsanweisung.pdf#page=17" rel="noreferrer" target="_blank">厂家安全手册 §8</a></p>
+              <button type="button" class="text-button" id="clear-placement" hidden>清除占地与靠墙条件</button>
+            </div>
+          </details>
           <div class="query-row"><label class="search-box"><span data-icon="search"></span><input id="model-query" type="search" aria-label="搜索名称、编号或玩法" placeholder="搜索名称、编号或玩法" autocomplete="off"></label><button type="button" class="refine-button" id="refine-button" aria-expanded="false" aria-controls="library-filters"><span data-icon="filter"></span>更多筛选<span id="refine-count" hidden></span></button></div>
           <div class="library-filters" id="library-filters" hidden>
             <div class="mix-choices" id="mix-choices" role="group" aria-label="混搭范围"></div>
@@ -121,6 +142,10 @@
             <label>库存口径<select id="rule-input"><option value="">全部可搭口径</option><option value="strict">逐件数量充足</option><option value="exceptions">有差项待核对</option></select></label>
             <button type="button" class="text-button" id="reset-filters">清除更多筛选</button>
           </div>
+        </div>
+        <div class="placement-states" id="placement-states" role="group" aria-label="摆放资料完整度" hidden>
+          <button type="button" id="placement-match" aria-pressed="true">可初选 <b>0</b></button>
+          <button type="button" id="placement-review" aria-pressed="false">资料待核 <b>0</b></button>
         </div>
         <div class="result-bar"><h2 class="result-count" id="result-count" tabindex="-1" aria-live="polite"></h2><div id="result-summary" class="result-summary"></div></div>
         <div class="compare-bar" id="compare-bar" hidden></div>

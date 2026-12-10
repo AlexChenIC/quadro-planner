@@ -1,5 +1,6 @@
 import { assessParts, fitsReference, inventoryFromKits } from './parts.js';
 import { normalizeDiscovery, isValidDiscovery, setDiscoveryParams, discoveryFromParams, getPlayActivities } from './discovery.js';
+import { emptyPlacement, readPlacement, placementFromParams, placementActive, checkPlacement } from './placement.js';
 
 // The room is the entire clear rectangle, measured between obstacles.
 export const MIN_CLEARANCE_CM = 200;
@@ -10,7 +11,7 @@ export function defaultProfile() {
   return {
     ageMonths: null, roomLength: null, roomWidth: null, clearance: MIN_CLEARANCE_CM,
     kits: { adventure: 1, beginner: 1, evolution: 1 }, goal: '', saved: [], held: [],
-    discovery: normalizeDiscovery()
+    discovery: normalizeDiscovery(), placement: emptyPlacement()
   };
 }
 
@@ -56,6 +57,7 @@ export function normalizeProfile(value) {
   }
   if (GOALS.includes(value.goal)) profile.goal = value.goal;
   profile.discovery = normalizeDiscovery(value.discovery);
+  profile.placement = readPlacement(value.placement);
   profile.held = normalizeHeld(value.held);
   if (Array.isArray(value.saved)) {
     profile.saved = [...new Set(value.saved.filter(id => typeof id === 'string' && /^[a-z\d_-]{1,80}$/i.test(id)))].slice(0, 1000);
@@ -101,6 +103,9 @@ export function profileLink(profile, pageURL = location.href) {
   if (data.ageMonths != null) params.set('age', data.ageMonths);
   if (data.roomLength != null) params.set('length', data.roomLength);
   if (data.roomWidth != null) params.set('width', data.roomWidth);
+  if (data.placement.length != null) params.set('gridL', data.placement.length);
+  if (data.placement.width != null) params.set('gridW', data.placement.width);
+  if (data.placement.walls) params.set('walls', data.placement.walls);
   if (data.clearance !== MIN_CLEARANCE_CM) params.set('clearance', data.clearance);
   if (data.goal) params.set('goal', data.goal);
   if (data.saved.length) params.set('saved', data.saved.join(','));
@@ -130,7 +135,8 @@ export function readProfileLink(hash = location.hash) {
   const profile = {
     kits, ageMonths: params.get('age'), roomLength: params.get('length'), roomWidth: params.get('width'),
     clearance: params.get('clearance'), goal: params.get('goal'), saved: (params.get('saved') ?? '').split(',').filter(Boolean),
-    discovery: discoveryFromParams(params), held
+    discovery: discoveryFromParams(params), held,
+    placement: placementFromParams(params)
   };
   return importProfile(JSON.stringify({ format: 'quadro-planner', version: 1, profile }));
 }
@@ -197,6 +203,13 @@ function checkModel(model, profile, context) {
       confirmed.push(`${rotated ? '旋转 90° 后，' : ''}四周可各留 ${profile.clearance} cm`);
     }
   }
+  const placement = placementActive(profile.placement) ? checkPlacement(model, profile.placement) : null;
+  if (placement?.state === 'outside') exclusions.push('模型本体超出所选横杆格数上限');
+  else if (placement?.state === 'review') unknowns.push(placement.label);
+  else if (placement) {
+    confirmed.push(placement.label);
+    if (profile.placement.walls) unknowns.push('已按图纸初选朝向，需在现场核对墙侧净距、入口与照看位置');
+  }
   if (profile.goal) {
     const activities = getPlayActivities(model);
     if (activities.includes(profile.goal)) confirmed.push(`可练习「${profile.goal}」`);
@@ -207,7 +220,7 @@ function checkModel(model, profile, context) {
   const score = (model.focus ? 32 : 0) + (minKitTypes ?? 0) * 7
     + Math.min(model.activityCount ?? 0, 3) * 7 + Math.min(model.features?.length ?? 0, 4) * 3
     + (model.ageSource === 'manufacturer' ? 8 : 0) + (stock.strictFits ? 12 : 0);
-  return { model, stock, minKitTypes, kitOptions, score, status: exclusions.length ? 'excluded' : unknowns.length ? 'review' : 'match', reasons: [...exclusions, ...unknowns, ...confirmed], rotated };
+  return { model, stock, minKitTypes, kitOptions, score, status: exclusions.length ? 'excluded' : unknowns.length ? 'review' : 'match', reasons: [...exclusions, ...unknowns, ...confirmed], rotated, placement };
 }
 
 export function evaluateModels(models, rawProfile) {
