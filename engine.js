@@ -1,4 +1,5 @@
 import { assessParts, fitsReference, inventoryFromKits } from './parts.js';
+import { normalizeDiscovery, isValidDiscovery, setDiscoveryParams, discoveryFromParams, getPlayActivities } from './discovery.js';
 
 // The room is the entire clear rectangle, measured between obstacles.
 export const MIN_CLEARANCE_CM = 200;
@@ -8,7 +9,8 @@ export const GOALS = Object.freeze(['爬行钻洞', '扶站扶走', '攀爬跨�
 export function defaultProfile() {
   return {
     ageMonths: null, roomLength: null, roomWidth: null, clearance: MIN_CLEARANCE_CM,
-    kits: { adventure: 1, beginner: 1, evolution: 1 }, goal: '', saved: []
+    kits: { adventure: 1, beginner: 1, evolution: 1 }, goal: '', saved: [],
+    discovery: normalizeDiscovery()
   };
 }
 
@@ -34,6 +36,7 @@ export function normalizeProfile(value) {
     for (const key of Object.keys(KITS)) profile.kits[key] = numberInRange(value.kits[key], 0, 99, true) ?? 0;
   }
   if (GOALS.includes(value.goal)) profile.goal = value.goal;
+  profile.discovery = normalizeDiscovery(value.discovery);
   if (Array.isArray(value.saved)) {
     profile.saved = [...new Set(value.saved.filter(id => typeof id === 'string' && /^[a-z\d_-]{1,80}$/i.test(id)))].slice(0, 1000);
   }
@@ -64,6 +67,9 @@ export function importProfile(text) {
   if ((data.profile.goal && !GOALS.includes(data.profile.goal)) || (data.profile.saved != null && !Array.isArray(data.profile.saved))) {
     throw new Error('配置中的活动目标或收藏格式无效。');
   }
+  if (Object.hasOwn(data.profile, 'discovery') && !isValidDiscovery(data.profile.discovery)) {
+    throw new Error('配置中的筛选条件无法识别。');
+  }
   return normalizeProfile(data.profile);
 }
 
@@ -78,6 +84,7 @@ export function profileLink(profile, pageURL = location.href) {
   if (data.clearance !== MIN_CLEARANCE_CM) params.set('clearance', data.clearance);
   if (data.goal) params.set('goal', data.goal);
   if (data.saved.length) params.set('saved', data.saved.join(','));
+  setDiscoveryParams(params, data.discovery);
   url.search = '';
   url.hash = params.toString();
   return url.href;
@@ -92,7 +99,8 @@ export function readProfileLink(hash = location.hash) {
   const kits = Object.fromEntries(Object.keys(KITS).map(kit => [kit, params.get(kit)]));
   const profile = {
     kits, ageMonths: params.get('age'), roomLength: params.get('length'), roomWidth: params.get('width'),
-    clearance: params.get('clearance'), goal: params.get('goal'), saved: (params.get('saved') ?? '').split(',').filter(Boolean)
+    clearance: params.get('clearance'), goal: params.get('goal'), saved: (params.get('saved') ?? '').split(',').filter(Boolean),
+    discovery: discoveryFromParams(params)
   };
   return importProfile(JSON.stringify({ format: 'quadro-planner', version: 1, profile }));
 }
@@ -160,8 +168,9 @@ function checkModel(model, profile, context) {
     }
   }
   if (profile.goal) {
-    if (model.goals.includes(profile.goal)) confirmed.push(`可练习「${profile.goal}」`);
-    else exclusions.push(`本次选择了「${profile.goal}」，该模型的活动为${model.goals.join('、')}`);
+    const activities = getPlayActivities(model);
+    if (activities.includes(profile.goal)) confirmed.push(`可练习「${profile.goal}」`);
+    else exclusions.push(`本次选择了「${profile.goal}」，该模型登记的活动为${activities.join('、') || '待核对'}`);
   }
   const minKitTypes = kitOptions[0]?.length ?? null;
   // Rank rich routes within each suitability group. This score measures browsing interest only.

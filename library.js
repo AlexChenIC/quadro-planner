@@ -13,6 +13,7 @@ const multiPiece = new Set(['A0135', 'A0145', 'A0146', 'A0148', 'A0153', 'A0294'
 const mixedAges = new Set(['A0135', 'A0146', 'A0148']);
 
 const featured = {
+  B0024: { extra: '官方配套表另列一体式滑梯（Integrated Slide）。请先确认家里有这件附件，参考目录的用料表未计入滑梯本体。' },
   B0124: {
     name: '连续坡道与低平台', features: ['坡道', '滑道', '平台'], goals: ['攀爬跨步', '滑行'],
     focus: '官方列出的配套是两套 Adventure。把三种套装拆开盘点后也能凑齐它的管、板和接头。几处低平台接在坡道之间，可停下来再换方向。与 B0127 相比，本体只长 5 cm，但多用 42 件已登记零件，官方搭建估时多一小时。'
@@ -59,8 +60,8 @@ const featured = {
     focus: '阶梯与滑道提供不同的上、下路线。看图时分别找到楼梯起点、平台转向处和滑道出口，确认成人能够看到三处。'
   },
   B0085: {
-    features: ['滑道', '塔架', '平台'], goals: ['攀爬跨步', '滑行'],
-    focus: '本体的一大部分长度来自滑道。量房时把出口朝向一起标出，比较它和多阶滑道塔 B0076 的进入方式。官方将这款列为 24 个月起。'
+    features: ['坡道', '塔架', '平台'], goals: ['攀爬跨步'],
+    focus: '长坡道从小塔的一端伸出。量房时把坡脚朝向一起标出，比较它和多阶滑道塔 B0076 的进入方式。官方将这款列为 24 个月起。'
   },
   B0086: {
     name: '带踏步的开放学习塔', features: ['踏台', '学习塔'], goals: ['攀爬跨步'],
@@ -80,7 +81,9 @@ function enrich(row) {
   const count = row.bom.reduce((sum, number) => sum + number, 0);
   const features = [...new Set([...(detail.features ?? visual?.features ?? diy?.[1] ?? []), ...(row.tags ?? [])])];
   const featureGoals = featureCatalog.filter(([tag]) => features.includes(tag)).flatMap(([, , actions]) => actions);
-  const goals = [...new Set([...(detail.goals ?? visual?.goals ?? original?.goals ?? []), ...featureGoals])];
+  // Use the reviewed activities when available. A footstool supplied with a table,
+  // for example, is not a second play activity simply because it has a step.
+  const goals = detail.goals ?? [...new Set([...(visual?.goals ?? original?.goals ?? []), ...featureGoals])];
   const knownMin = id === 'A0149' ? 48 : original?.minMonths ?? verified?.[0] ?? row.minMonths;
   const minMonths = row.ages?.length > 1 || mixedAges.has(id) ? null : knownMin;
   const ageSource = minMonths == null ? null : original || verified ? 'manufacturer' : 'community';

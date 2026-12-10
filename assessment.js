@@ -1,4 +1,5 @@
 import { KITS } from './engine.js';
+import { getPlayActivities } from './discovery.js';
 import { assessParts, inventoryFromKits } from './parts.js';
 
 const observations = {
@@ -79,7 +80,8 @@ function checkDetail(model) {
 
 export function assessDesign(entry, profile) {
   const model = entry.model;
-  const chosen = profile.goal && model.goals.includes(profile.goal) ? profile.goal : model.goals[0];
+  const activities = getPlayActivities(model);
+  const chosen = activities.includes(profile.goal) ? profile.goal : activities[0];
   const age = model.minMonths == null ? '起始月龄待核实。' : (
     (model.ageSource === 'manufacturer' ? '制造商标注 ' : '参考目录标注 ') + model.minMonths + ' 个月起。'
   );

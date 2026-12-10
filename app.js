@@ -1,4 +1,5 @@
 import { models as snapshot, loadLibrary } from './library.js';
+import { DISCOVERY_PRESETS, normalizeDiscovery, matchesDiscovery, getPlayActivities, getSlideEvidence, readDiscoveryShortcut } from './discovery.js';
 import { assessDesign } from './assessment.js';
 import { hasModelGeometry, renderModelPreview } from './visuals.js';
 import { KITS, GOALS, defaultProfile, normalizeProfile, evaluateModels, exportProfile, importProfile, profileLink, readProfileLink } from './engine.js';
@@ -82,7 +83,7 @@ let detailId = null;
 let routeModel = '';
 let awaitingConfig = false;
 const canLoadRemote = !location.hostname.endsWith('claudeusercontent.com') && location.protocol !== 'file:';
-const inputMap = { '#age-input': 'ageMonths', '#length-input': 'roomLength', '#width-input': 'roomWidth' };
+const inputMap = { '#age-input': 'ageMonths', '#quick-age-input': 'ageMonths', '#length-input': 'roomLength', '#width-input': 'roomWidth' };
 function notice(message) {
   const area = $('#storage-note');
   area.hidden = false;
@@ -118,6 +119,18 @@ function setLocalHash(hash, push = false) {
     else history.replaceState(null, '', url);
   } catch { /* Sandboxed Artifact frames can still display the model locally. */ }
 }
+function applyDiscoveryShortcut() {
+  let shortcut;
+  try { shortcut = readDiscoveryShortcut(location.hash); }
+  catch (error) { notice(error.message); return; }
+  if (!shortcut) return;
+  profile.discovery = normalizeDiscovery(shortcut.discovery);
+  if (profile.ageMonths == null && shortcut.ageMonths != null) profile.ageMonths = shortcut.ageMonths;
+  view = 'stock'; take = batchSize; showExcluded = false;
+  clearViewSelections(); save(); syncInputs(); render();
+  setLocalHash(routeModel ? modelHash(routeModel) : '#library');
+  if (!routeModel) $('#library').scrollIntoView();
+}
 function handleLocation() {
   const params = new URLSearchParams(location.hash.slice(1));
   routeModel = params.has('model') ? (params.get('model').trim().toUpperCase() || '!') : '';
@@ -145,7 +158,7 @@ function handleLocation() {
       return;
     }
     if (shared) { replaceProfile(shared); notify('已载入分享的家庭配置'); }
-  }
+  } else if (params.has('pick')) applyDiscoveryShortcut();
   syncModelRoute();
 }
 function kitText(kits) {
@@ -193,13 +206,13 @@ function updateKitControls() {
 }
 function replaceProfile(next) {
   profile = normalizeProfile(next);
-  take = batchSize; showExcluded = false;
+  take = batchSize; showExcluded = false; clearViewSelections();
   save(); syncInputs(); render(); paintProfile();
 }
 function summary() {
   const dims = profile.roomLength != null || profile.roomWidth != null
     ? (profile.roomLength ?? '…') + ' × ' + (profile.roomWidth ?? '…') + ' cm' : '未填写房间';
-  return [profile.ageMonths == null ? '未填写月龄' : profile.ageMonths + ' 个月', dims, profile.goal || '全部动作', profile.saved.length + ' 个收藏'].join(' · ');
+  return [profile.ageMonths == null ? '未填写月龄' : profile.ageMonths + ' 个月', dims, profile.goal || '全部动作', presetNames[selectedPreset()] || '自定义玩法', profile.saved.length + ' 个收藏'].join(' · ');
 }
 function paintProfile() {
   $('#profile-summary').replaceChildren(element('p', '', kitText(profile.kits) || '尚未选择套装'), element('p', '', summary()));
@@ -247,20 +260,81 @@ function selectView(next, scroll = true) {
   render();
   if (scroll) $('#library').scrollIntoView();
 }
+const presetNames = { combined: '组合玩法', slide: '滑梯组合', all: '全部玩法' };
+const discoveryInputs = {
+  complexity: ['#complexity-input', [['all','不限'],['advanced','进阶及以上'],['complex','仅复杂']]],
+  slide: ['#slide-input', [['any','不限'],['yes','有滑梯'],['no','无滑梯']]],
+  minActivities: ['#min-activities-input', [[0,'不限'],[2,'至少 2 种'],[3,'至少 3 种']]],
+  age: ['#age-scope-input', [['all','不限'],['within','按孩子月龄']]]
+};
+function selectedPreset() {
+  return Object.keys(presetNames).find(key => [...Object.keys(discoveryInputs), 'movementOnly'].every(field => profile.discovery[field] === DISCOVERY_PRESETS[key][field]));
+}
+function discoverySummary() {
+  const d = profile.discovery;
+  return [
+    d.complexity === 'complex' ? '仅复杂' : d.complexity === 'advanced' ? '进阶及以上' : '',
+    d.slide === 'yes' ? '有滑梯' : d.slide === 'no' ? '无滑梯' : '',
+    d.minActivities ? '至少 ' + d.minActivities + ' 种玩法' : '',
+    d.movementOnly ? '含攀爬、滑行或扶走' : '',
+    d.age === 'within' && profile.ageMonths != null ? '适龄起点不高于 ' + profile.ageMonths + ' 个月' : ''
+  ].filter(Boolean).join('、');
+}
+function updateDiscovery(next) {
+  profile.discovery = normalizeDiscovery(next);
+  take = batchSize; showExcluded = false; save(); render();
+}
+function initDiscoveryControls() {
+  $('#movement-input').addEventListener('change', event => updateDiscovery({ ...profile.discovery, movementOnly: event.target.checked }));
+  for (const [field, [selector, options]] of Object.entries(discoveryInputs)) {
+    const control = $(selector);
+    control.replaceChildren(...options.map(([value, name]) => new Option(name, String(value))));
+    control.addEventListener('change', () => {
+      const value = field === 'minActivities' ? Number(control.value) : control.value;
+      updateDiscovery({ ...profile.discovery, [field]: value });
+    });
+  }
+  $('#discovery-presets').replaceChildren(...Object.entries(presetNames).map(([key, title]) => {
+    const choice = button(title, 'preset-button', () => updateDiscovery(DISCOVERY_PRESETS[key]));
+    choice.dataset.preset = key;
+    return choice;
+  }));
+}
+function paintDiscoveryControls() {
+  const active = selectedPreset();
+  document.querySelectorAll('[data-preset]').forEach(node => node.setAttribute('aria-pressed', String(node.dataset.preset === active)));
+  $('#custom-state').hidden = !!active;
+  $('#movement-input').checked = !!profile.discovery.movementOnly;
+  for (const [field,[selector]] of Object.entries(discoveryInputs)) $(selector).value = String(profile.discovery[field]);
+  $('#discovery-age').hidden = profile.discovery.age !== 'within';
+  $('#slide-filter-hint').hidden = profile.discovery.slide === 'any';
+  $('#age-filter-hint').textContent = profile.ageMonths == null ? '填写后按月龄筛选。' : '起始月龄未知的暂不列入，社区标注需核实。';
+}
+function clearViewSelections() {
+  for (const id of ['#model-query', '#type-input', '#feature-input', '#rule-input']) $(id).value = '';
+  mixSelection = 0;
+}
+function resetExtraFilters() {
+  clearViewSelections(); $('#goal-input').value = ''; profile.goal = '';
+}
 function resetFilters() {
-  for (const id of ['#model-query', '#type-input', '#feature-input', '#complexity-input', '#rule-input', '#goal-input']) $(id).value = '';
-  profile.goal = ''; mixSelection = 0; save(); take = batchSize; render();
+  resetExtraFilters(); save(); take = batchSize; render();
+}
+function showAllInventory() {
+  resetExtraFilters(); view = 'stock'; showExcluded = false;
+  updateDiscovery(DISCOVERY_PRESETS.all);
 }
 function updateFeatureOptions() {
   const selector = $('#feature-input'), selected = selector.value;
-  const features = [...new Set(models.flatMap(model => model.features || []))].sort((a,b) => a.localeCompare(b, 'zh'));
+  const features = [...new Set(models.flatMap(model => model.features || []))].filter(tag => !['滑梯','滑道'].includes(tag)).sort((a,b) => a.localeCompare(b, 'zh'));
   selector.replaceChildren(new Option('全部结构', ''), ...features.map(label => new Option(label, label)));
   selector.value = selected;
 }
 function stockMessages(available) {
   $('#stock-total').textContent = available.length;
   const strict = available.filter(entry => entry.stock.strictFits).length;
-  $('#hero-stock-note').textContent = (kitText(profile.kits) || '尚未选择套装') + '。按参考库 50 类零件核算，' + strict + ' 款逐件充足，' + (available.length - strict) + ' 款含缺件或替代项。';
+  $('#hero-kits').textContent = kitText(profile.kits) || '尚未选择套装';
+  $('#kit-audit').textContent = '按参考库 50 类用件核算，' + strict + ' 款逐件充足，' + (available.length - strict) + ' 款含缺件或替代项。';
   const notice = $('#library-notice');
   notice.hidden = true;
   if (!fullLibrary && Object.values(profile.kits).some(qty => qty > 1)) {
@@ -366,12 +440,17 @@ function card(entry, index) {
   if (entry.minKitTypes > 1) meta.append(element('span', 'mix-label', mixedLabel(entry)));
   const title = element('h3', 'card-title', model.name);
   const tags = element('div', 'play-tags');
-  const activities = [...new Set([...(model.features || []), ...(model.goals || [])])];
+  const plays = getPlayActivities(model);
+  const activities = [...new Set([...(model.features || []), ...plays])];
   activities.slice(0, 3).forEach(item => tags.append(element('span', '', item)));
+  const slide = getSlideEvidence(model);
+  const playCount = plays.length;
+  const playFacts = element('p', 'active-play-facts', [model.complexity, playCount ? playCount + ' 种玩法' : '玩法待补', slide.label].filter(Boolean).join(' · '));
+  playFacts.title = slide.reason;
   const facts = element('p', 'card-spec', [formatFootprint(model), usedParts(model)].join(' · '));
-  const age = element('span', 'card-age', model.minMonths == null ? '适龄待核实' : (model.ageSource === 'manufacturer' ? '厂家 ' : '参考 ') + model.minMonths + ' 个月起');
+  const age = element('span', 'card-age', model.minMonths == null ? '适龄待核实' : (model.ageSource === 'manufacturer' ? '厂家 ' : '参考 ') + model.minMonths + ' 个月起' + (model.ageSource === 'manufacturer' ? '' : ' · 待核'));
   if (profile.ageMonths != null && model.minMonths > profile.ageMonths) age.classList.add('later');
-  wrapper.append(meta, title, tags, facts, age);
+  wrapper.append(meta, title, tags, playFacts, facts, age);
   if (view === 'family' && entry.reasons?.length) wrapper.append(element('p', 'family-card-reason', entry.reasons[0]));
   const foot = element('div', 'card-foot');
   const inspect = modelAnchor(key, 'details-link', '看搭建方案');
@@ -382,31 +461,29 @@ function card(entry, index) {
 }
 function getFilters() {
   return { text: $('#model-query').value.trim().toLocaleLowerCase(), type: $('#type-input').value, feature: $('#feature-input').value,
-    complexity: $('#complexity-input').value, rule: $('#rule-input').value, goal: profile.goal };
+    rule: $('#rule-input').value, goal: profile.goal };
 }
 function filtered(entry, filters) {
   const m = entry.model;
-  if (mixSelection && !(entry.minKitTypes >= mixSelection)) return false;
   if (filters.type && m.sourceType !== filters.type) return false;
   if (filters.feature && !m.features?.includes(filters.feature)) return false;
-  if (filters.complexity && m.complexity !== filters.complexity) return false;
-  if (filters.goal && !m.goals?.includes(filters.goal)) return false;
+  if (filters.goal && !getPlayActivities(m).includes(filters.goal)) return false;
   if (filters.rule === 'strict' && !entry.stock.strictFits) return false;
   if (filters.rule === 'exceptions' && !(entry.stock.available && !entry.stock.strictFits)) return false;
   if (!filters.text) return true;
-  const haystack = [m.id, m.name, m.officialName, ...(m.goals || []), ...(m.features || []), ...(m.tags || [])].join(' ').toLocaleLowerCase();
+  const haystack = [m.id, m.name, m.officialName, ...getPlayActivities(m), ...(m.features || []), ...(m.tags || [])].join(' ').toLocaleLowerCase();
   return filters.text.split(/\s+/).every(term => haystack.includes(term));
 }
 function emptyResults(hasFilters) {
   const empty = element('div', 'empty');
   const noSaved = view === 'saved' && !profile.saved.length;
   const hint = noSaved ? '点模型图上的收藏图标，把想再看的方案放在这里。'
-    : hasFilters ? '试试缩短搜索词，或清除来源、玩法和复杂度等条件。'
+    : hasFilters ? (discoverySummary() ? '当前条件包括' + discoverySummary() + '。可放宽上方任一项，或查看全部库存候选。' : '可缩短搜索词或放宽更多筛选，然后再比较。')
     : view === 'family' ? '可切回零件可搭库，查看哪些方案被月龄或房间净空排除。'
     : '请核对拥有的套装数量，再查看可搭模型。';
   empty.append(icon(noSaved ? 'bookmark' : 'filter'), element('h3', '', noSaved ? '收藏夹还是空的' : '没有符合当前条件的方案'), element('p', '', hint));
   if (noSaved || view === 'family' && !hasFilters) empty.append(button('浏览零件可搭方案', 'secondary', () => selectView('stock')));
-  else if (hasFilters) empty.append(button('清除筛选', 'secondary', resetFilters));
+  else if (hasFilters) empty.append(button('查看全部库存候选', 'secondary', showAllInventory));
   else empty.append(button('调整套装数量', 'secondary', () => { $('#filter-panel').open = true; $('#filter-panel').scrollIntoView(); }));
   return empty;
 }
@@ -429,6 +506,8 @@ function render() {
   const excluded = available.filter(entry => entry.status === 'excluded');
   stockMessages(available);
   const savedView = view === 'saved';
+  $('#finder-tools').hidden = savedView;
+  paintDiscoveryControls();
   $('#collection-title').textContent = savedView ? '我的收藏夹' : '搭建方案库';
   $('#collection-en').textContent = savedView ? 'SAVED MODELS' : 'MODEL LIBRARY';
   for (const [selector, active] of [['#saved-nav', savedView], ['#browse-nav', !savedView]]) {
@@ -446,28 +525,34 @@ function render() {
     node.dataset.mode = key; node.setAttribute('aria-pressed', String(view === key)); return node;
   }));
   const filters = getFilters();
-  const advanced = [filters.type, filters.feature, filters.goal, filters.rule, filters.complexity].filter(Boolean).length;
+  const advanced = [filters.type, filters.feature, filters.goal, filters.rule, mixSelection].filter(Boolean).length;
   $('#refine-count').textContent = advanced; $('#refine-count').hidden = !advanced;
   const pool = view === 'saved' ? saved : view === 'family' ? (showExcluded ? excluded : family) : available;
+  const scoped = savedView ? saved : pool.filter(entry => matchesDiscovery(entry.model, profile.discovery, profile.ageMonths) && filtered(entry, filters));
   const mixOptions = [[0, '全部组合'], [2, '需混搭'], [3, '三类合用']];
   $('#mix-choices').replaceChildren(...mixOptions.map(([n, label]) => {
-    const count = n ? pool.filter(entry => entry.minKitTypes >= n).length : pool.length;
+    const count = n ? scoped.filter(entry => entry.minKitTypes >= n).length : scoped.length;
     const node = button(label + ' ' + count, 'mix-choice' + (mixSelection === n ? ' active' : ''), () => {
       mixSelection = n; take = batchSize; render(); document.querySelector('[data-mix="' + n + '"]').focus({preventScroll:true});
     });
     node.dataset.mix = n; node.setAttribute('aria-pressed', String(mixSelection === n)); return node;
   }));
-  const list = pool.filter(entry => filtered(entry, filters));
+  const list = savedView || !mixSelection ? scoped.slice() : scoped.filter(entry => entry.minKitTypes >= mixSelection);
   sortResults(list);
+  $('#pick-total').textContent = list.length;
+  $('#hero-scope').textContent = savedView ? '我的收藏' : view === 'family' ? '家庭适配' : presetNames[selectedPreset()] || '自选玩法';
   const summary = $('#result-summary');
   if (view === 'family') {
-    const checked = family.filter(entry => entry.status === 'match').length;
+    const checked = list.filter(entry => entry.status === 'match').length;
     const missing = [profile.ageMonths == null ? '月龄' : '', profile.roomLength == null || profile.roomWidth == null ? '房间净尺寸' : ''].filter(Boolean).join('和');
-    summary.textContent = showExcluded ? '以下方案的月龄、可用净空或动作条件不符。' : missing ? '补全' + missing + '可继续核对家庭候选。' : checked + ' 款条件匹配，' + (family.length - checked) + ' 款仍需核对。';
+    summary.textContent = showExcluded ? '以下方案的月龄、可用净空或动作条件不符。' : missing ? '补全' + missing + '可继续核对家庭候选。' : checked + ' 款条件匹配，' + (list.length - checked) + ' 款仍需核对。';
     if (excluded.length) summary.append(button(showExcluded ? '返回候选' : '查看排除的 ' + excluded.length + ' 款', 'text-button', () => { showExcluded = !showExcluded; take = batchSize; render(); }));
-  } else summary.textContent = savedView ? '收藏会保存在这台设备的家庭配置中。' : '按合并库存核对，优先展示有多种玩法的结构。';
-  $('#result-count').textContent = '显示 ' + list.length + ' 款';
-  $('#results-grid').replaceChildren(...(list.length ? list.slice(0, take).map(card) : [emptyResults(advanced || filters.text || mixSelection)]));
+  } else summary.textContent = savedView ? '显示所有已载入的收藏。' : '';
+  const limited = !!(advanced || filters.text || selectedPreset() !== 'all');
+  if (!savedView && (limited || view === 'family')) summary.append(button('放宽到全部库存', 'text-button', showAllInventory));
+  const resultCount = $('#result-count');
+  resultCount.replaceChildren(element('b', '', list.length + ' 款'), element('small', '', savedView ? ' / 已收藏 ' + profile.saved.length + ' 款' : ' / 库存候选 ' + available.length + ' 款'));
+  $('#results-grid').replaceChildren(...(list.length ? list.slice(0, take).map(card) : [emptyResults(!savedView && limited)]));
   $('.load-more')?.remove();
   if (list.length > take) {
     const more = button('加载更多方案（' + Math.min(take, list.length) + ' / ' + list.length + '）', 'secondary load-more', () => {
@@ -500,7 +585,7 @@ function paintCompare() {
   head.append(headings);
   const values = [
     ['零件库存', entry => stockLabel(entry.stock)], ['套装混搭', mixedLabel], ['家庭条件', entry => statusNames[entry.status]],
-    ['玩法动作', ({model:m}) => m.goals?.join('、') || '待核对'], ['模型结构', ({model:m}) => m.features?.join('、') || '待核对'],
+    ['滑梯', ({model:m}) => getSlideEvidence(m).label], ['玩法动作', ({model:m}) => getPlayActivities(m).join('、') || '待核对'], ['模型结构', ({model:m}) => m.features?.join('、') || '待核对'],
     ['月龄参考', ({model:m}) => ageWithSource(m)], ['本体长宽高', ({model:m}) => m.dimensions ? m.dimensions.join(' × ') + ' cm' : '待核对'],
     ['含四周净距', ({model:m}) => roomNeeded(m)], ['搭建复杂度', ({model:m}) => [m.complexity, usedParts(m)].filter(Boolean).join(' · ')],
     ['核对重点', entry => entry.reasons?.[0] || '查模型说明']
@@ -572,7 +657,7 @@ function paintDetail(id) {
   const facts = element('dl', 'detail-facts');
   for (const [label, value] of [
     ['本体长 × 宽 × 高', model.dimensions ? model.dimensions.join(' × ') + ' cm' : '待核对'], ['含四周净距的空间', roomNeeded(model)],
-    ['月龄参考', ageWithSource(model)], ['玩法动作', model.goals?.join('、') || '待核对'],
+    ['月龄参考', ageWithSource(model)], ['玩法动作', getPlayActivities(model).join('、') || '待核对'],
     ['搭建复杂度', [model.complexity, usedParts(model)].filter(Boolean).join(' · ')],
     ['预计搭建时间', model.assemblyMinutes == null ? '无记录' : model.assemblyMinutes + ' 分钟']
   ]) {
@@ -619,10 +704,17 @@ function paintDetail(id) {
   ], true);
   rules.append(externalLink('阅读官方安全手册', safetyManual, 'text-button'));
   const origin = model.kits && Object.keys(model.kits).length ? '来源套装：' + kitText(model.kits) : '';
+  const slide = getSlideEvidence(model);
   const description = [...new Set([model.note !== model.focus ? model.note : '', model.ageNote, origin].filter(Boolean))];
   const content = [meta, title];
   if (model.officialName && model.officialName !== model.name) content.push(element('p', 'official-name', model.officialName));
   content.push(core, sourceLinks);
+  if (slide.reason) {
+    const evidence = element('details', 'slide-evidence');
+    evidence.append(element('summary', '', '滑梯标注 · ' + slide.label), element('p', '', slide.reason));
+    if (slide.url) evidence.append(externalLink('查看判定依据', slide.url, 'text-button'));
+    content.push(evidence);
+  }
   if (model.focus) content.push(element('p', 'design-focus', model.focus));
   content.push(assessments, partsSection(entry), detailBlock('家庭适配 · ' + statusNames[status], reasons || [], true));
   if (description.length) content.push(detailBlock('模型资料', description));
@@ -692,7 +784,7 @@ $('#hero-browse').addEventListener('click', () => selectView('stock', false));
 $('#hero-family').addEventListener('click', () => selectView('family'));
 $('#personalize').addEventListener('click', () => selectView('family'));
 $('#saved-nav').addEventListener('click', () => selectView('saved'));
-for (const id of ['#sort-input', '#type-input', '#feature-input', '#complexity-input', '#rule-input']) {
+for (const id of ['#sort-input', '#type-input', '#feature-input', '#rule-input']) {
   $(id).addEventListener('change', () => { take = batchSize; render(); });
 }
 $('#goal-input').replaceChildren(new Option('全部动作', ''), ...GOALS.map(goal => new Option(goal, goal)));
@@ -711,6 +803,10 @@ for (const [selector, key] of Object.entries(inputMap)) {
     input.setCustomValidity('');
     if (!input.validity.valid) { input.reportValidity(); return; }
     profile[key] = input.value === '' ? null : input.valueAsNumber;
+    if (key === 'ageMonths') {
+      const other = selector === '#quick-age-input' ? $('#age-input') : $('#quick-age-input');
+      other.value = profile.ageMonths ?? '';
+    }
     save(); take = batchSize; render();
   });
   input.addEventListener('blur', () => { if (!input.validity.valid) input.value = profile[key] ?? ''; });
@@ -760,5 +856,5 @@ $('#import-file').addEventListener('change', async event => {
 });
 $('#import-text').addEventListener('click', () => loadFileText($('#transfer-text').value));
 if (matchMedia('(max-width: 700px)').matches) $('#filter-panel').open = false;
-updateFeatureOptions(); syncInputs(); render(); handleLocation();
+initDiscoveryControls(); updateFeatureOptions(); syncInputs(); render(); handleLocation();
 if (canLoadRemote) fetchLibrary();

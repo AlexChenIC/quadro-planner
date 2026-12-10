@@ -264,7 +264,7 @@ const entries = [
     minMonths: 24,
     assemblyMinutes: 240,
     goals: ["滑行", "攀爬跨步"],
-    note: "塔身配有长坡道，给日后想尝试更长滑行路线的孩子留作备选。",
+    note: "塔身配有长坡道。摆放前核对坡脚、顶部平台和成人从侧面接近的位置。",
     slug: "big-tower-with-mega-slide",
   },
   {
@@ -413,7 +413,7 @@ const entries = [
   },
   {
     id: "A0171",
-    name: "带小滑道的攀爬塔",
+    name: "带小坡道的攀爬塔",
     officialName: "Climbing Frame with Tower and Baby Ramp",
     kits: { adventure: 1 },
     dimensions: [167, 45, 116],
@@ -677,7 +677,7 @@ const entries = [
   },
   {
     id: "B0085",
-    name: "长滑道小塔",
+    name: "长坡道小塔",
     officialName: "Small Play Tower with Super Ramp",
     kits: { beginner: 1, adventure: 1 },
     dimensions: [204, 125, 105],
