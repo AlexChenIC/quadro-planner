@@ -28,11 +28,13 @@ test('a missing measurement or age is a review, and known mismatches still exclu
   assert.equal(evaluate({ kits: { beginner: 1 } }).status, 'excluded');
 });
 
-test('preferred activities rank matching models within feasibility groups', () => {
+test('only selected activities qualify, and an age mismatch still excludes', () => {
   const other = { ...model, id: 'small', dimensions: [45, 45, 45], goals: ['角色游戏'] };
   const future = { ...model, id: 'future', minMonths: 36 };
   const results = evaluateModels([other, future, model], { ...exactFit, goal: '滑行' });
-  assert.deepEqual(results.map(r => r.model.id), [model.id, other.id, future.id]);
+  assert.deepEqual(results.filter(r => r.status === 'match').map(r => r.model.id), [model.id]);
+  assert.match(results.find(r => r.model.id === other.id).reasons[0], /本次选择了/);
+  assert.match(results.find(r => r.model.id === future.id).reasons[0], /相差/);
 });
 
 test('file and fragment both round-trip Unicode goals, zero inventory, and saved models', () => {

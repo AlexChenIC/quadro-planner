@@ -136,7 +136,10 @@ function checkModel(model, profile) {
       confirmed.push(`${rotated ? '旋转 90° 后，' : ''}四周可各留 ${profile.clearance} cm`);
     }
   }
-  if (profile.goal && model.goals.includes(profile.goal)) confirmed.push(`可练习「${profile.goal}」`);
+  if (profile.goal) {
+    if (model.goals.includes(profile.goal)) confirmed.push(`可练习「${profile.goal}」`);
+    else exclusions.push(`本次选择了「${profile.goal}」，该模型的活动为${model.goals.join('、')}`);
+  }
   return { model, status: exclusions.length ? 'excluded' : unknowns.length ? 'review' : 'match', reasons: [...exclusions, ...unknowns, ...confirmed], rotated };
 }
 
