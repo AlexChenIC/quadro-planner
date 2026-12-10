@@ -1,6 +1,6 @@
 # QUADRO 搭建手册
 
-[打开中文选型页](https://alexchenic.github.io/quadro-planner/)
+[打开中文选型页](https://alexchenic.github.io/quadro-planner/) · [在 Claude 打开搭搭手册](https://claude.ai/artifact/Vv4iCJwTuCgjLmJoTLbN8T)
 
 用已有的 Adventure、Beginner 和 Evolution 从 57 个精选官方模型中挑选。填写孩子的月龄、套装数量与可用空地的长宽，选择这次想玩的动作。每个候选都列出核对依据，并链接到 QUADRO 的模型资料和搭建说明。
 
