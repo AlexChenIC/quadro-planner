@@ -1,0 +1,151 @@
+// The room is the entire clear rectangle, measured between obstacles.
+export const MIN_CLEARANCE_CM = 200;
+export const KITS = Object.freeze({ adventure: 'Adventure', beginner: 'Beginner', evolution: 'Evolution' });
+export const GOALS = Object.freeze(['爬行钻洞', '扶站扶走', '攀爬跨步', '滑行', '桌面活动', '角色游戏', '球类游戏', '乘骑推行']);
+
+export function defaultProfile() {
+  return {
+    ageMonths: null, roomLength: null, roomWidth: null, clearance: MIN_CLEARANCE_CM,
+    kits: { adventure: 1, beginner: 1, evolution: 1 }, goal: '', saved: []
+  };
+}
+
+function isRecord(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function numberInRange(value, min, max, integer = false) {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < min || number > max || (integer && !Number.isInteger(number))) return null;
+  return number;
+}
+
+export function normalizeProfile(value) {
+  const profile = defaultProfile();
+  if (!isRecord(value)) return profile;
+  profile.ageMonths = numberInRange(value.ageMonths, 0, 1200, true);
+  profile.roomLength = numberInRange(value.roomLength, 0.1, 100000);
+  profile.roomWidth = numberInRange(value.roomWidth, 0.1, 100000);
+  profile.clearance = numberInRange(value.clearance, MIN_CLEARANCE_CM, 10000) ?? MIN_CLEARANCE_CM;
+  if (isRecord(value.kits)) {
+    for (const key of Object.keys(KITS)) profile.kits[key] = numberInRange(value.kits[key], 0, 99, true) ?? 0;
+  }
+  if (GOALS.includes(value.goal)) profile.goal = value.goal;
+  if (Array.isArray(value.saved)) {
+    profile.saved = [...new Set(value.saved.filter(id => typeof id === 'string' && /^[a-z\d_-]{1,80}$/i.test(id)))].slice(0, 1000);
+  }
+  return profile;
+}
+
+export function exportProfile(profile) {
+  return JSON.stringify({ format: 'quadro-planner', version: 1, profile: normalizeProfile(profile) }, null, 2);
+}
+
+export function importProfile(text) {
+  if (typeof text !== 'string' || text.length > 200000) throw new Error('配置文件过大或格式无效。');
+  let data;
+  try { data = JSON.parse(text); } catch { throw new Error('无法读取 JSON，请选择搭建手册导出的配置。'); }
+  if (data?.format !== 'quadro-planner' || data?.version !== 1 || !isRecord(data.profile) || !isRecord(data.profile.kits)) {
+    throw new Error('无法识别这份配置，请选择搭建手册导出的文件。');
+  }
+  for (const [key, min, max, integer] of [
+    ['ageMonths', 0, 1200, true], ['roomLength', 0.1, 100000, false],
+    ['roomWidth', 0.1, 100000, false], ['clearance', MIN_CLEARANCE_CM, 10000, false]
+  ]) {
+    const value = data.profile[key];
+    if (value != null && numberInRange(value, min, max, integer) === null) throw new Error('配置中有无效的月龄、房间尺寸或预留距离。');
+  }
+  for (const [key, quantity] of Object.entries(data.profile.kits)) {
+    if (!Object.hasOwn(KITS, key) || numberInRange(quantity, 0, 99, true) === null) throw new Error('配置中的套装或数量无法识别。');
+  }
+  if ((data.profile.goal && !GOALS.includes(data.profile.goal)) || (data.profile.saved != null && !Array.isArray(data.profile.saved))) {
+    throw new Error('配置中的活动目标或收藏格式无效。');
+  }
+  return normalizeProfile(data.profile);
+}
+
+export function profileLink(profile, pageURL = location.href) {
+  const url = new URL(pageURL);
+  const data = normalizeProfile(profile);
+  const params = new URLSearchParams({ config: '1' });
+  for (const [kit, count] of Object.entries(data.kits)) params.set(kit, count);
+  if (data.ageMonths != null) params.set('age', data.ageMonths);
+  if (data.roomLength != null) params.set('length', data.roomLength);
+  if (data.roomWidth != null) params.set('width', data.roomWidth);
+  if (data.clearance !== MIN_CLEARANCE_CM) params.set('clearance', data.clearance);
+  if (data.goal) params.set('goal', data.goal);
+  if (data.saved.length) params.set('saved', data.saved.join(','));
+  url.search = '';
+  url.hash = params.toString();
+  return url.href;
+}
+
+export function readProfileLink(hash = location.hash) {
+  if (!hash.startsWith('#config=')) return null;
+  const params = new URLSearchParams(hash.slice(1));
+  if (params.get('config') !== '1' || !Object.keys(KITS).every(kit => params.has(kit))) {
+    throw new Error('配置链接不完整或版本无法识别。');
+  }
+  const kits = Object.fromEntries(Object.keys(KITS).map(kit => [kit, params.get(kit)]));
+  const profile = {
+    kits, ageMonths: params.get('age'), roomLength: params.get('length'), roomWidth: params.get('width'),
+    clearance: params.get('clearance'), goal: params.get('goal'), saved: (params.get('saved') ?? '').split(',').filter(Boolean)
+  };
+  return importProfile(JSON.stringify({ format: 'quadro-planner', version: 1, profile }));
+}
+
+function checkModel(model, profile) {
+  const exclusions = [];
+  const unknowns = [];
+  const confirmed = [];
+  const missingKits = Object.entries(model.kits).filter(([kit, quantity]) => (profile.kits[kit] ?? 0) < quantity);
+  if (missingKits.length) {
+    const missing = missingKits.map(([kit, quantity]) => `${KITS[kit] ?? kit} × ${quantity - (profile.kits[kit] ?? 0)}`);
+    exclusions.push(`还缺 ${missing.join('、')}`);
+  } else {
+    confirmed.push('现有套装数量足够');
+  }
+  if (model.minMonths == null) unknowns.push('官方未列此模型的起始月龄');
+  if (profile.ageMonths == null) {
+    unknowns.push('填写孩子的月龄后可核对年龄');
+  } else if (model.minMonths != null && model.minMonths > profile.ageMonths) {
+    exclusions.push(`官方从 ${model.minMonths} 个月起，目前相差 ${model.minMonths - profile.ageMonths} 个月`);
+  } else if (model.maxMonths != null && profile.ageMonths > model.maxMonths) {
+    exclusions.push('已超过模型标示的年龄范围');
+  } else if (model.minMonths != null) {
+    confirmed.push(`已达到官方起始月龄（${model.minMonths} 个月）`);
+  }
+  let rotated = false;
+  if (!model.dimensions) {
+    unknowns.push('请查官方图纸确认整组占地');
+  } else {
+    const [length, width] = model.dimensions;
+    const neededL = length + 2 * profile.clearance;
+    const neededW = width + 2 * profile.clearance;
+    const fits = (a, b) => (profile.roomLength == null || a <= profile.roomLength) && (profile.roomWidth == null || b <= profile.roomWidth);
+    rotated = !fits(neededL, neededW) && fits(neededW, neededL);
+    if (!fits(neededL, neededW) && !rotated) {
+      const bodyFits = fits(length, width) || fits(width, length);
+      const bodyFitsBoth = bodyFits && profile.roomLength != null && profile.roomWidth != null;
+      if (!bodyFits) exclusions.push(`本体超出可用空间（${length} × ${width} cm）`);
+      else exclusions.push(`${bodyFitsBoth ? '本体放得下，' : ''}四周净空不足（需 ${neededL} × ${neededW} cm）`);
+    } else if (profile.roomLength == null || profile.roomWidth == null) {
+      unknowns.push(`补全房间净尺寸，核对 ${neededL} × ${neededW} cm 所需空间`);
+    } else {
+      confirmed.push(`${rotated ? '旋转 90° 后，' : ''}四周可各留 ${profile.clearance} cm`);
+    }
+  }
+  if (profile.goal && model.goals.includes(profile.goal)) confirmed.push(`可练习「${profile.goal}」`);
+  return { model, status: exclusions.length ? 'excluded' : unknowns.length ? 'review' : 'match', reasons: [...exclusions, ...unknowns, ...confirmed], rotated };
+}
+
+export function evaluateModels(models, rawProfile) {
+  const profile = normalizeProfile(rawProfile);
+  const priority = { match: 0, review: 1, excluded: 2 };
+  const goalScore = ({ model }) => Number(model.goals.includes(profile.goal));
+  // Stable sorting preserves the catalog's curated activity mix for tied results.
+  return models.map(model => checkModel(model, profile)).sort((a, b) => {
+    return priority[a.status] - priority[b.status] || goalScore(b) - goalScore(a);
+  });
+}

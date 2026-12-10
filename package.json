@@ -1,0 +1,12 @@
+{
+  "name": "quadro-planner",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "build:artifact": "node scripts/build-artifact.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
