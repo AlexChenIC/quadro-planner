@@ -11,14 +11,29 @@ function drawingId(model) {
   return String(key || '').toUpperCase();
 }
 
+const componentParents = new Map([['A0295-STOOL', 'A0295'], ['A0295-DESK', 'A0295'], ['A0169-TABLE', 'A0169']]);
+
 export function hasModelGeometry(model) {
-  return typeof DecompressionStream !== 'undefined' && Object.hasOwn(drawings, drawingId(model));
+  const id = drawingId(model);
+  return typeof DecompressionStream !== 'undefined' && Object.hasOwn(drawings, componentParents.get(id) ?? id);
+}
+
+function componentGeometry([points, shapes], id) {
+  // Seat-frame bounds from the respective manufacturer QDFs, on our 5 mm grid.
+  // The A0295 stool has 11 tubes and three panels; the A0169 chair has 13 tubes and one panel.
+  const [maxY, minZ, maxZ] = id === 'A0169-TABLE' ? [80, -80, 0] : [40, 20, 100];
+  const seatPoint = points.map(([x, y, z]) => x >= -80 && x <= 0 && y >= 0 && y <= maxY && z >= minZ && z <= maxZ);
+  const selected = shapes.filter(shape => shape.slice(2).every(index => seatPoint[index]) === (id === 'A0295-STOOL'));
+  const indices = [...new Set(selected.flatMap(shape => shape.slice(2)))];
+  const lookup = new Map(indices.map((old, i) => [old, i]));
+  return [indices.map(i => points[i]), selected.map(([kind, color, ...vertices]) => [kind, color, ...vertices.map(i => lookup.get(i))])];
 }
 
 async function decode(id) {
-  const binary = Uint8Array.from(atob(drawings[id]), ch => ch.charCodeAt(0));
+  const parent = componentParents.get(id);
+  const binary = Uint8Array.from(atob(drawings[parent ?? id]), ch => ch.charCodeAt(0));
   const json = await new Response(new Blob([binary]).stream().pipeThrough(new DecompressionStream('deflate'))).json();
-  const [points, shapes] = json;
+  const [points, shapes] = parent ? componentGeometry(json, id) : json;
   const limits = [[Infinity,Infinity,Infinity],[-Infinity,-Infinity,-Infinity]];
   for (const point of points) point.forEach((value,i) => {
     limits[0][i] = Math.min(value,limits[0][i]);

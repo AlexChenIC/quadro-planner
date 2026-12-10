@@ -27,6 +27,7 @@
       </a>
       <nav class="navigation" aria-label="主导航">
         <button type="button" class="nav-tab active" id="browse-nav" aria-current="page">方案库</button>
+        <a class="nav-tab combo-nav" id="combo-nav" href="#combo">组合拼搭</a>
         <button type="button" class="nav-tab" id="saved-nav">收藏夹<span id="saved-count" hidden></span></button>
         <button type="button" class="profile-button" id="profile-nav" aria-label="家庭配置"><span data-icon="settings"></span><span><span class="profile-prefix">家庭</span>配置</span></button>
       </nav>
@@ -63,6 +64,30 @@
       </aside>
       <div class="results">
         <div class="collection-heading"><div><div class="eyebrow collection-kicker"><span></span><i id="collection-en">MODEL LIBRARY</i></div><h2 id="collection-title">搭建方案库</h2></div><label class="sort"><span class="visually-hidden">方案排序</span><span data-icon="sort"></span><select id="sort-input"><option value="match">综合玩法优先</option><option value="area">占地从小到大</option><option value="pieces">用件从少到多</option><option value="id">按模型编号</option></select></label></div>
+        <section id="combo-board" class="combo-board" aria-label="组合拼搭工作区" hidden>
+          <p class="combo-intro">先选想保留的桌凳或其他模型，再用剩下的零件加搭。每次加入都会扣除这款模型的整份用件。</p>
+          <div class="combo-columns">
+            <section class="combo-picker">
+              <h3>先保留什么？</h3>
+              <div id="combo-kinds" class="combo-kinds" role="group" aria-label="要保留的类型"></div>
+              <label id="combo-search-label" class="combo-input-label" hidden>按编号或名称查找<input type="search" id="combo-find" placeholder="如 B0062 或游戏屋"></label>
+              <label class="combo-input-label" for="combo-pick">选择模型<select id="combo-pick"></select></label>
+              <div class="combo-preview" id="combo-preview"></div>
+              <div class="combo-add-row"><label for="combo-quantity">保留数量</label><input id="combo-quantity" type="number" inputmode="numeric" min="1" max="99" step="1" value="1"><button type="button" class="primary" id="combo-add">加入保留清单</button></div>
+              <p class="combo-limit" id="combo-limit" aria-live="polite"></p>
+            </section>
+            <section class="combo-selection">
+              <div class="combo-subheading"><h3>已保留</h3><span id="combo-held-count"></span></div>
+              <div id="combo-held"></div>
+              <div class="combo-meter" id="combo-meter"></div>
+              <div id="combo-issues" class="combo-issues" role="status" hidden></div>
+              <details id="combo-quantities" class="parts-list"><summary>查看各类零件余量 <span data-icon="chevron"></span></summary><div id="combo-quantities-body"></div></details>
+              <button type="button" class="text-button combo-share" id="combo-share">分享或导出家庭组合</button>
+            </section>
+          </div>
+          <p class="combo-space">按 50 类登记用件逐项扣减。搭前另核对螺丝、附件和每个模型的使用要求，并量出整组摆放后的活动空间。</p>
+          <h3 class="combo-results-heading">余料还能搭什么？</h3>
+        </section>
         <div class="mode-tabs" id="mode-tabs" role="group" aria-label="浏览范围"></div>
         <div id="finder-tools">
           <section class="discovery-panel" aria-label="玩法筛选">
@@ -99,11 +124,11 @@
   <dialog id="compare-dialog" aria-labelledby="compare-title"><div class="dialog-shell"><button type="button" class="icon-button dialog-close" aria-label="关闭" data-close><span data-icon="x"></span></button><div class="eyebrow collection-kicker"><span></span>MODEL COMPARISON</div><h2 id="compare-title">并排比较方案</h2><div id="compare-content"></div></div></dialog>
   <dialog id="profile-dialog" aria-labelledby="profile-title"><div class="dialog-shell profile-shell"><button type="button" class="icon-button dialog-close" aria-label="关闭" data-close><span data-icon="x"></span></button>
     <div class="eyebrow collection-kicker"><span></span>FAMILY PROFILE</div><h2 id="profile-title">家庭配置</h2>
-    <p class="dialog-intro">套装、月龄、房间尺寸、玩法偏好和收藏保存在当前浏览器。将快照发给家人，即可在另一台设备上打开同一份选择。</p>
+    <p class="dialog-intro">套装、月龄、房间尺寸、玩法偏好、收藏和组合保留清单保存在当前浏览器。将快照发给家人，即可在另一台设备上打开同一份选择。</p>
     <div class="profile-summary" id="profile-summary"></div>
     <section class="profile-group"><h3>分享网站</h3><p>朋友打开公开主页后，可以填写自己的套装和条件。</p><div class="actions"><button type="button" class="secondary" id="copy-site-link"><span data-icon="link"></span>复制公开主页链接</button></div></section>
-    <section class="profile-group"><h3>分享这份配置</h3><p>配置链接包含当前条件和收藏，持有链接的人都可以读取。后续修改可再次分享。</p><div class="actions"><button type="button" class="primary" id="copy-link"><span data-icon="link"></span>复制配置链接</button><button type="button" class="secondary" id="export-file"><span data-icon="download"></span>导出文件</button></div></section>
-    <section class="profile-group"><h3>导入家庭配置</h3><p>导入后会以文件中的条件和收藏替换本机配置。</p><div class="actions"><button type="button" class="secondary" id="import-button"><span data-icon="upload"></span>选择 JSON 文件</button><button type="button" class="text-button" id="show-json">使用文本</button></div><input type="file" id="import-file" accept=".json,application/json" hidden></section>
+    <section class="profile-group"><h3>分享这份配置</h3><p>配置链接包含当前条件、收藏和组合保留清单，持有链接的人都可以读取。后续修改可再次分享。</p><div class="actions"><button type="button" class="primary" id="copy-link"><span data-icon="link"></span>复制配置链接</button><button type="button" class="secondary" id="export-file"><span data-icon="download"></span>导出文件</button></div></section>
+    <section class="profile-group"><h3>导入家庭配置</h3><p>导入后会以文件中的家庭条件、收藏和组合保留清单替换本机配置。</p><div class="actions"><button type="button" class="secondary" id="import-button"><span data-icon="upload"></span>选择 JSON 文件</button><button type="button" class="text-button" id="show-json">使用文本</button></div><input type="file" id="import-file" accept=".json,application/json" hidden></section>
     <div class="text-transfer" id="text-transfer" hidden><label for="transfer-text" id="transfer-label">配置 JSON</label><textarea rows="4" id="transfer-text" spellcheck="false"></textarea><div class="actions"><button type="button" class="secondary" id="import-text">导入以上文本</button><button type="button" class="text-button" id="select-text">全选文本</button></div></div>
     <div class="feedback" id="profile-feedback" role="status"></div>
   </div></dialog>

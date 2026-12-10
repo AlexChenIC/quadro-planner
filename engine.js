@@ -9,7 +9,7 @@ export const GOALS = Object.freeze(['爬行钻洞', '扶站扶走', '攀爬跨�
 export function defaultProfile() {
   return {
     ageMonths: null, roomLength: null, roomWidth: null, clearance: MIN_CLEARANCE_CM,
-    kits: { adventure: 1, beginner: 1, evolution: 1 }, goal: '', saved: [],
+    kits: { adventure: 1, beginner: 1, evolution: 1 }, goal: '', saved: [], held: [],
     discovery: normalizeDiscovery()
   };
 }
@@ -25,6 +25,25 @@ function numberInRange(value, min, max, integer = false) {
   return number;
 }
 
+// Keep unresolved catalog keys so an offline browser cannot silently release their parts.
+function normalizeHeld(value) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error('组合清单需要逐项列出模型编号和数量。');
+  const counts = new Map();
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.key !== 'string' || !/^(?:[ABC]\d{4}|M(?:ALT)?\d{1,5})(?:-(?:\d{1,2}|stool|desk|table))?$/.test(item.key)) {
+      throw new Error('组合清单中的模型编号无法识别。');
+    }
+    if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 99) {
+      throw new Error('每款保留数量应是 1 至 99 的整数。');
+    }
+    const total = (counts.get(item.key) ?? 0) + item.quantity;
+    if (total > 99) throw new Error('同一模型的保留数量超过 99。');
+    counts.set(item.key, total);
+  }
+  return Array.from(counts, ([key, quantity]) => ({ key, quantity }));
+}
+
 export function normalizeProfile(value) {
   const profile = defaultProfile();
   if (!isRecord(value)) return profile;
@@ -37,6 +56,7 @@ export function normalizeProfile(value) {
   }
   if (GOALS.includes(value.goal)) profile.goal = value.goal;
   profile.discovery = normalizeDiscovery(value.discovery);
+  profile.held = normalizeHeld(value.held);
   if (Array.isArray(value.saved)) {
     profile.saved = [...new Set(value.saved.filter(id => typeof id === 'string' && /^[a-z\d_-]{1,80}$/i.test(id)))].slice(0, 1000);
   }
@@ -84,6 +104,10 @@ export function profileLink(profile, pageURL = location.href) {
   if (data.clearance !== MIN_CLEARANCE_CM) params.set('clearance', data.clearance);
   if (data.goal) params.set('goal', data.goal);
   if (data.saved.length) params.set('saved', data.saved.join(','));
+  if (data.held.length) {
+    params.set('held', data.held.map(({ key, quantity }) => key + '~' + quantity).join(','));
+    params.set('view', 'combo');
+  }
   setDiscoveryParams(params, data.discovery);
   url.search = '';
   url.hash = params.toString();
@@ -97,10 +121,16 @@ export function readProfileLink(hash = location.hash) {
     throw new Error('配置链接不完整或版本无法识别。');
   }
   const kits = Object.fromEntries(Object.keys(KITS).map(kit => [kit, params.get(kit)]));
+  const heldParam = params.get('held');
+  const held = heldParam == null ? [] : heldParam.split(',').map(item => {
+    const match = /^([^~]+)~([1-9]\d?)$/.exec(item);
+    if (!match) throw new Error('链接中的组合清单格式有误。');
+    return { key: match[1], quantity: Number(match[2]) };
+  });
   const profile = {
     kits, ageMonths: params.get('age'), roomLength: params.get('length'), roomWidth: params.get('width'),
     clearance: params.get('clearance'), goal: params.get('goal'), saved: (params.get('saved') ?? '').split(',').filter(Boolean),
-    discovery: discoveryFromParams(params)
+    discovery: discoveryFromParams(params), held
   };
   return importProfile(JSON.stringify({ format: 'quadro-planner', version: 1, profile }));
 }

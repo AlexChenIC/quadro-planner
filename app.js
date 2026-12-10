@@ -1,5 +1,8 @@
 import { models as snapshot, loadLibrary } from './library.js';
 import { DISCOVERY_PRESETS, normalizeDiscovery, matchesDiscovery, getPlayActivities, getSlideEvidence, readDiscoveryShortcut } from './discovery.js';
+import { planCombination } from './combo.js';
+import { createComboPanel } from './combo-ui.js';
+import { COMBO_COMPONENTS } from './furniture-options.js';
 import { assessDesign } from './assessment.js';
 import { hasModelGeometry, renderModelPreview } from './visuals.js';
 import { KITS, GOALS, defaultProfile, normalizeProfile, evaluateModels, exportProfile, importProfile, profileLink, readProfileLink } from './engine.js';
@@ -77,6 +80,12 @@ let entries = [];
 let entryLookup = new Map();
 let modelRevision = 0;
 let cacheKey = '';
+let comboCache;
+let comboCacheKey = '';
+let comboModels;
+let comboRevision = -1;
+let comboPanel;
+let pendingSuggestion = '';
 let compareKeys = [];
 let toastTimer;
 let detailId = null;
@@ -135,6 +144,19 @@ function handleLocation() {
   const params = new URLSearchParams(location.hash.slice(1));
   routeModel = params.has('model') ? (params.get('model').trim().toUpperCase() || '!') : '';
   if (awaitingConfig) { awaitingConfig = false; $('#storage-note').hidden = true; }
+  if (params.has('combo') && !params.has('config')) {
+    const months = params.get('age');
+    const applyAge = profile.ageMonths == null && months != null && /^\d{1,4}$/.test(months) && Number(months) <= 1200;
+    if (applyAge) {
+      profile.ageMonths = Number(months); save(); syncInputs();
+    }
+    if (view !== 'combo' || applyAge) { view = 'combo'; take = batchSize; render(); }
+    const suggested = params.get('suggest');
+    pendingSuggestion = suggested && !comboPanel.suggest(suggested) ? suggested : '';
+  } else if (view === 'combo' && !params.has('config')) {
+    pendingSuggestion = '';
+    view = 'stock'; take = batchSize; render();
+  }
   if (params.has('config')) {
     let shared;
     const profileParams = new URLSearchParams({ config: params.get('config') });
@@ -142,22 +164,27 @@ function handleLocation() {
     try { shared = readProfileLink('#' + profileParams.toString()); }
     catch (error) { notice(error.message); }
     // Remove private data from the address after reading it. Keep the requested model.
-    setLocalHash(routeModel ? modelHash(routeModel) : '');
+    const adopt = () => {
+      if (params.get('view') === 'combo' || shared.held?.length) view = 'combo';
+      setLocalHash(currentViewHash(routeModel));
+      replaceProfile(shared); notify('已载入分享的家庭配置');
+    };
+    setLocalHash(currentViewHash(routeModel));
     if (shared && hadLocal && exportProfile(profile) !== exportProfile(shared)) {
       awaitingConfig = true;
       if ($('#detail-dialog').open) $('#detail-dialog').close();
-      notice('收到了一份分享的家庭配置，要使用它替换本机条件和收藏吗？');
+      notice('收到了一份分享的家庭配置，要使用它替换本机条件、收藏和组合清单吗？');
       const area = $('#storage-note');
       const finish = accept => {
         awaitingConfig = false; area.hidden = true;
-        if (accept) { replaceProfile(shared); notify('已载入分享的家庭配置'); }
+        if (accept) adopt();
         syncModelRoute();
       };
       area.append(button('使用分享配置', 'secondary', () => finish(true)), button('保留本机配置', 'text-button', () => finish(false)));
       area.scrollIntoView({block:'center'});
       return;
     }
-    if (shared) { replaceProfile(shared); notify('已载入分享的家庭配置'); }
+    if (shared) adopt();
   } else if (params.has('pick')) applyDiscoveryShortcut();
   syncModelRoute();
 }
@@ -212,7 +239,7 @@ function replaceProfile(next) {
 function summary() {
   const dims = profile.roomLength != null || profile.roomWidth != null
     ? (profile.roomLength ?? '…') + ' × ' + (profile.roomWidth ?? '…') + ' cm' : '未填写房间';
-  return [profile.ageMonths == null ? '未填写月龄' : profile.ageMonths + ' 个月', dims, profile.goal || '全部动作', presetNames[selectedPreset()] || '自定义玩法', profile.saved.length + ' 个收藏'].join(' · ');
+  return [profile.ageMonths == null ? '未填写月龄' : profile.ageMonths + ' 个月', dims, profile.goal || '全部动作', presetNames[selectedPreset()] || '自定义玩法', profile.saved.length + ' 个收藏', (profile.held || []).reduce((sum,item) => sum + item.quantity,0) + ' 份保留模型'].join(' · ');
 }
 function paintProfile() {
   $('#profile-summary').replaceChildren(element('p', '', kitText(profile.kits) || '尚未选择套装'), element('p', '', summary()));
@@ -255,7 +282,45 @@ function getEntries() {
     cacheKey = key;
   }
 }
+function comboData() {
+  if (modelRevision !== comboRevision) {
+    comboModels = models.concat(COMBO_COMPONENTS);
+    comboRevision = modelRevision;
+  }
+  const key = JSON.stringify([modelRevision, profile.kits, profile.held]);
+  if (key !== comboCacheKey) {
+    const plan = planCombination(comboModels, profile.kits, profile.held || []);
+    comboCache = { models: comboModels, plan };
+    comboCacheKey = key;
+  }
+  return comboCache;
+}
+function setHeldQuantity(key, quantity) {
+  if (!Number.isInteger(quantity) || quantity < 0 || quantity > 99) return;
+  const held = profile.held || [];
+  const previous = held.find(item => item.key === key)?.quantity || 0;
+  if (quantity === previous) return;
+  const next = held.filter(item => item.key !== key);
+  if (quantity) {
+    const position = held.findIndex(item => item.key === key);
+    next.splice(position < 0 ? next.length : position, 0, { key, quantity });
+  }
+  if (quantity > previous) {
+    const current = comboData();
+    const check = planCombination(current.models, profile.kits, next);
+    if (!current.plan.ok || !check.ok) {
+      notify(check.issues[0]?.message || '现有余料不足，请先调整保留清单。');
+      return;
+    }
+  }
+  profile.held = next;
+  save(); take = batchSize; render();
+  if (detailId && $('#detail-dialog').open) paintDetail(detailId);
+  notify(quantity === 0 ? '已移除，零件已归还' : '已更新保留数量和余料');
+}
 function selectView(next, scroll = true) {
+  if (view === 'combo' && next !== 'combo') setLocalHash('#library');
+
   view = next; showExcluded = false; take = batchSize;
   render();
   if (scroll) $('#library').scrollIntoView();
@@ -321,7 +386,7 @@ function resetFilters() {
   resetExtraFilters(); save(); take = batchSize; render();
 }
 function showAllInventory() {
-  resetExtraFilters(); view = 'stock'; showExcluded = false;
+  resetExtraFilters(); if (view !== 'combo') view = 'stock'; showExcluded = false;
   updateDiscovery(DISCOVERY_PRESETS.all);
 }
 function updateFeatureOptions() {
@@ -351,7 +416,11 @@ async function fetchLibrary() {
     if (!Array.isArray(expanded) || expanded.length < snapshot.length) throw new Error('incomplete library');
     models = expanded; fullLibrary = expanded.length > snapshot.length; loadFailed = !fullLibrary; modelRevision++; updateFeatureOptions();
   } catch { loadFailed = true; }
-  finally { loading = false; render(); if (routeModel && !detailId) syncModelRoute(); }
+  finally {
+    loading = false; render();
+    if (view === 'combo' && pendingSuggestion && comboPanel.suggest(pendingSuggestion)) pendingSuggestion = '';
+    if (routeModel && !detailId) syncModelRoute();
+  }
 }
 function footprintGraphic(model) {
   const drawing = element('div', 'plan-visual');
@@ -423,8 +492,8 @@ function card(entry, index) {
   const key = modelKey(model);
   const article = element('article', 'model-card');
   const pic = visual(model, index);
-  const availability = view === 'family' ? statusNames[status] : stockLabel(stock);
-  const tone = view === 'family' ? status : (!stock.available ? 'excluded' : stock.strictFits ? 'match' : 'review');
+  const availability = view === 'combo' ? '余料逐项足够' : view === 'family' ? statusNames[status] : stockLabel(stock);
+  const tone = view === 'combo' ? 'match' : view === 'family' ? status : (!stock.available ? 'excluded' : stock.strictFits ? 'match' : 'review');
   pic.append(makeBadge(availability, tone));
   const pictureHit = modelAnchor(key, 'open-picture', '');
   pictureHit.setAttribute('aria-label', '看大图：' + model.name);
@@ -437,7 +506,7 @@ function card(entry, index) {
   const wrapper = element('div', 'card-main');
   const meta = element('div', 'model-meta');
   meta.append(element('span', 'code-id', model.id), element('span', 'model-source', sourceName(model)));
-  if (entry.minKitTypes > 1) meta.append(element('span', 'mix-label', mixedLabel(entry)));
+  if (view !== 'combo' && entry.minKitTypes > 1) meta.append(element('span', 'mix-label', mixedLabel(entry)));
   const title = element('h3', 'card-title', model.name);
   const tags = element('div', 'play-tags');
   const plays = getPlayActivities(model);
@@ -455,13 +524,20 @@ function card(entry, index) {
   const foot = element('div', 'card-foot');
   const inspect = modelAnchor(key, 'details-link', '看搭建方案');
   inspect.setAttribute('aria-label', '查看' + model.name + '方案'); inspect.append(icon('right'));
-  foot.append(compareButton(key, true), inspect);
-  article.append(pic, mark, wrapper, foot);
+  if (view === 'combo') {
+    const held = comboData().plan.held.find(item => item.key === key)?.quantity || 0;
+    const add = button('＋ 加入组合', 'combo-card-add', () => setHeldQuantity(key, held + 1));
+    add.disabled = held >= 99; add.setAttribute('aria-label', '加入组合 ' + key);
+    foot.append(add, inspect);
+  } else foot.append(compareButton(key, true), inspect);
+  article.append(pic);
+  if (view !== 'combo') article.append(mark);
+  article.append(wrapper, foot);
   return article;
 }
 function getFilters() {
   return { text: $('#model-query').value.trim().toLocaleLowerCase(), type: $('#type-input').value, feature: $('#feature-input').value,
-    rule: $('#rule-input').value, goal: profile.goal };
+    rule: view === 'combo' ? '' : $('#rule-input').value, goal: profile.goal };
 }
 function filtered(entry, filters) {
   const m = entry.model;
@@ -476,6 +552,16 @@ function filtered(entry, filters) {
 }
 function emptyResults(hasFilters) {
   const empty = element('div', 'empty');
+  if (view === 'combo') {
+    const plan = comboData().plan;
+    const hasCandidate = plan.candidates.some(model => !model.componentOf);
+    const reason = !plan.ok ? '请先在上方保留清单减少数量或移除待核对型号。'
+      : hasCandidate ? '当前余料还有候选。放宽玩法、月龄或更多筛选即可查看。'
+      : '余料已无法逐项满足另一个整套模型。可减少保留数量，或调整拥有的套装。';
+    empty.append(icon('layers'), element('h3', '', '当前没有余料候选'), element('p', '', reason));
+    if (hasCandidate) empty.append(button('查看全部余料候选', 'secondary', showAllInventory));
+    return empty;
+  }
   const noSaved = view === 'saved' && !profile.saved.length;
   const hint = noSaved ? '点模型图上的收藏图标，把想再看的方案放在这里。'
     : hasFilters ? (discoverySummary() ? '当前条件包括' + discoverySummary() + '。可放宽上方任一项，或查看全部库存候选。' : '可缩短搜索词或放宽更多筛选，然后再比较。')
@@ -491,7 +577,7 @@ function sortResults(list) {
   const sort = $('#sort-input').value;
   if (sort === 'match') {
     // All inventory matches remain visible in stock mode regardless of family constraints.
-    if (view === 'stock') list.sort((a, b) => (b.score || 0) - (a.score || 0) || a.model.id.localeCompare(b.model.id, 'en', {numeric: true}));
+    if (view === 'stock' || view === 'combo') list.sort((a, b) => (b.score || 0) - (a.score || 0) || a.model.id.localeCompare(b.model.id, 'en', {numeric: true}));
     return;
   }
   if (sort === 'id') { list.sort((a, b) => a.model.id.localeCompare(b.model.id, 'en', { numeric: true })); return; }
@@ -506,11 +592,21 @@ function render() {
   const excluded = available.filter(entry => entry.status === 'excluded');
   stockMessages(available);
   const savedView = view === 'saved';
+  const inCombo = view === 'combo';
+  const remaining = inCombo ? comboData().plan.candidates.filter(model => !model.componentOf).map(model => entryLookup.get(modelKey(model))).filter(Boolean) : [];
+  $('#combo-board').hidden = !inCombo;
+  $('.hero').hidden = inCombo;
+  $('#mode-tabs').hidden = inCombo;
+  $('#mix-choices').hidden = inCombo;
+  $('#rule-input').closest('label').hidden = inCombo;
+  $('#kit-audit').hidden = inCombo;
+  $('#personalize').hidden = inCombo;
+  if (inCombo) comboPanel.render();
   $('#finder-tools').hidden = savedView;
   paintDiscoveryControls();
-  $('#collection-title').textContent = savedView ? '我的收藏夹' : '搭建方案库';
-  $('#collection-en').textContent = savedView ? 'SAVED MODELS' : 'MODEL LIBRARY';
-  for (const [selector, active] of [['#saved-nav', savedView], ['#browse-nav', !savedView]]) {
+  $('#collection-title').textContent = inCombo ? '组合拼搭' : savedView ? '我的收藏夹' : '搭建方案库';
+  $('#collection-en').textContent = inCombo ? 'MULTI-BUILD PLANNER' : savedView ? 'SAVED MODELS' : 'MODEL LIBRARY';
+  for (const [selector, active] of [['#saved-nav', savedView], ['#browse-nav', !savedView && !inCombo], ['#combo-nav', inCombo]]) {
     const node = $(selector); node.classList.toggle('active', active);
     if (active) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current');
   }
@@ -525,9 +621,9 @@ function render() {
     node.dataset.mode = key; node.setAttribute('aria-pressed', String(view === key)); return node;
   }));
   const filters = getFilters();
-  const advanced = [filters.type, filters.feature, filters.goal, filters.rule, mixSelection].filter(Boolean).length;
+  const advanced = [filters.type, filters.feature, filters.goal, filters.rule, inCombo ? 0 : mixSelection].filter(Boolean).length;
   $('#refine-count').textContent = advanced; $('#refine-count').hidden = !advanced;
-  const pool = view === 'saved' ? saved : view === 'family' ? (showExcluded ? excluded : family) : available;
+  const pool = inCombo ? remaining : view === 'saved' ? saved : view === 'family' ? (showExcluded ? excluded : family) : available;
   const scoped = savedView ? saved : pool.filter(entry => matchesDiscovery(entry.model, profile.discovery, profile.ageMonths) && filtered(entry, filters));
   const mixOptions = [[0, '全部组合'], [2, '需混搭'], [3, '三类合用']];
   $('#mix-choices').replaceChildren(...mixOptions.map(([n, label]) => {
@@ -537,7 +633,7 @@ function render() {
     });
     node.dataset.mix = n; node.setAttribute('aria-pressed', String(mixSelection === n)); return node;
   }));
-  const list = savedView || !mixSelection ? scoped.slice() : scoped.filter(entry => entry.minKitTypes >= mixSelection);
+  const list = inCombo || savedView || !mixSelection ? scoped.slice() : scoped.filter(entry => entry.minKitTypes >= mixSelection);
   sortResults(list);
   $('#pick-total').textContent = list.length;
   $('#hero-scope').textContent = savedView ? '我的收藏' : view === 'family' ? '家庭适配' : presetNames[selectedPreset()] || '自选玩法';
@@ -549,9 +645,9 @@ function render() {
     if (excluded.length) summary.append(button(showExcluded ? '返回候选' : '查看排除的 ' + excluded.length + ' 款', 'text-button', () => { showExcluded = !showExcluded; take = batchSize; render(); }));
   } else summary.textContent = savedView ? '显示所有已载入的收藏。' : '';
   const limited = !!(advanced || filters.text || selectedPreset() !== 'all');
-  if (!savedView && (limited || view === 'family')) summary.append(button('放宽到全部库存', 'text-button', showAllInventory));
+  if (!savedView && (limited || view === 'family')) summary.append(button(inCombo ? '查看全部余料' : '放宽到全部库存', 'text-button', showAllInventory));
   const resultCount = $('#result-count');
-  resultCount.replaceChildren(element('b', '', list.length + ' 款'), element('small', '', savedView ? ' / 已收藏 ' + profile.saved.length + ' 款' : ' / 库存候选 ' + available.length + ' 款'));
+  resultCount.replaceChildren(element('b', '', list.length + ' 款'), element('small', '', inCombo ? ' / 余料可搭 ' + remaining.length + ' 款' : savedView ? ' / 已收藏 ' + profile.saved.length + ' 款' : ' / 库存候选 ' + available.length + ' 款'));
   $('#results-grid').replaceChildren(...(list.length ? list.slice(0, take).map(card) : [emptyResults(!savedView && limited)]));
   $('.load-more')?.remove();
   if (list.length > take) {
@@ -565,8 +661,8 @@ function render() {
 }
 function paintCompareBar() {
   const bar = $('#compare-bar');
-  bar.hidden = !compareKeys.length;
-  if (!compareKeys.length) return;
+  bar.hidden = view === 'combo' || !compareKeys.length;
+  if (bar.hidden) return;
   const names = element('span', 'compare-list', compareKeys.map(key => entryLookup.get(key)?.model.name || key).join('、'));
   const open = button('比较 ' + compareKeys.length + ' 款', 'primary', () => { paintCompare(); $('#compare-dialog').showModal(); });
   open.disabled = compareKeys.length < 2;
@@ -690,11 +786,12 @@ function paintDetail(id) {
     }
   });
   share.prepend(icon('link'));
-  sourceLinks.append(saveButton, compareButton(id), share);
+  if (view !== 'combo') sourceLinks.append(saveButton, compareButton(id));
+  sourceLinks.append(share);
   const assessments = element('section', 'detail-block assessment-section');
   assessments.append(element('h3', '', '这个方案适合家里吗？'));
   const findings = element('div','assessment-grid');
-  for (const finding of assessDesign(entry, profile)) {
+  for (const finding of (view === 'combo' ? [] : assessDesign(entry, profile))) {
     const tile = element('div', 'assessment-item'); tile.append(element('h4', '', finding.title), element('p', '', finding.text)); findings.append(tile);
   }
   assessments.append(findings);
@@ -715,29 +812,36 @@ function paintDetail(id) {
     if (slide.url) evidence.append(externalLink('查看判定依据', slide.url, 'text-button'));
     content.push(evidence);
   }
-  if (model.focus) content.push(element('p', 'design-focus', model.focus));
-  content.push(assessments, partsSection(entry), detailBlock('家庭适配 · ' + statusNames[status], reasons || [], true));
+  if (view !== 'combo' && model.focus) content.push(element('p', 'design-focus', model.focus));
+  if (view === 'combo') content.push(comboPanel.detail(model));
+  else content.push(assessments, partsSection(entry), detailBlock('家庭适配 · ' + statusNames[status], reasons || [], true));
   if (description.length) content.push(detailBlock('模型资料', description));
   content.push(rules); $('#detail-content').replaceChildren(...content);
 }
 
+function currentViewHash(id = '') {
+  return view === 'combo' ? '#combo' + (id ? '&model=' + encodeURIComponent(id) : '') : id ? modelHash(id) : '';
+}
+function openModelHere(id) {
+  if (routeModel !== id) setLocalHash(currentViewHash(id), true);
+  routeModel = id; syncModelRoute();
+}
 function modelAnchor(id, className, label) {
   const link = element('a', className, label);
   link.href = publicPage + modelHash(id);
   link.addEventListener('click', event => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
     event.preventDefault();
-    if (routeModel !== id) setLocalHash(modelHash(id), true);
-    routeModel = id; syncModelRoute();
+    openModelHere(id);
   });
   return link;
 }
 function closeModel() {
-  const shouldGoBack = history.state?.qpModel && location.hash === modelHash(routeModel);
+  const shouldGoBack = history.state?.qpModel && location.hash === currentViewHash(routeModel);
   routeModel = '';
   if ($('#detail-dialog').open) $('#detail-dialog').close();
   $('#model-notice').hidden = true;
-  if (shouldGoBack) history.back(); else setLocalHash('');
+  if (shouldGoBack) history.back(); else setLocalHash(currentViewHash());
 }
 function syncModelRoute() {
   if (awaitingConfig) return;
@@ -778,6 +882,12 @@ document.querySelectorAll('dialog').forEach(dialog => {
   dialog.querySelector('[data-close]').addEventListener('click', dismiss);
   dialog.addEventListener('click', event => { if (event.target === dialog) dismiss(); });
   if (dialog.id === 'detail-dialog') dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
+});
+$('#combo-nav').addEventListener('click', event => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  event.preventDefault();
+  if (location.hash !== '#combo') setLocalHash('#combo', true);
+  selectView('combo');
 });
 $('#browse-nav').addEventListener('click', () => selectView('stock'));
 $('#hero-browse').addEventListener('click', () => selectView('stock', false));
@@ -844,8 +954,10 @@ $('#export-file').addEventListener('click', () => {
 });
 function loadFileText(text) {
   try {
-    replaceProfile(importProfile(text)); $('#text-transfer').hidden = true;
-    feedback('已导入家庭配置，方案库和收藏夹已更新。');
+    const imported = importProfile(text);
+    if (imported.held?.length) { view = 'combo'; setLocalHash('#combo'); }
+    replaceProfile(imported); $('#text-transfer').hidden = true;
+    feedback('已导入家庭配置、收藏和保留清单。');
   } catch (error) { feedback(error.message || '未能导入，请检查文件内容。', true); }
 }
 $('#import-button').addEventListener('click', () => $('#import-file').click());
@@ -856,6 +968,15 @@ $('#import-file').addEventListener('change', async event => {
   try { loadFileText(await file.text()); } catch { feedback('无法读取文件，请重新选择。', true); }
 });
 $('#import-text').addEventListener('click', () => loadFileText($('#transfer-text').value));
+comboPanel = createComboPanel({
+  getData: comboData,
+  explainUnlisted(model) {
+    const report = planCombination([model], profile.kits, [{key: modelKey(model), quantity: 1}]);
+    return report.issues.find(issue => issue.code !== 'missing-parts')?.message || '';
+  },
+  setQuantity: setHeldQuantity, inspect: openModelHere, share: () => $('#profile-nav').click(),
+  visual, element, button, ageWithSource, externalLink
+});
 if (matchMedia('(max-width: 700px)').matches) $('#filter-panel').open = false;
 initDiscoveryControls(); updateFeatureOptions(); syncInputs(); render(); handleLocation();
 if (canLoadRemote) fetchLibrary();
